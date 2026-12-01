@@ -553,15 +553,15 @@ export function coinReward(damage, coinBonusLevel = 0, koBonus = 0) {
  * multiplier on the player's HP pool, not an absolute value.
  */
 export const ROUND_CURVE = {
-  hpStep: 0.18,
-  hpCap: 4.2,
+  hpStep: 0.13,
+  hpCap: 3.2,
   guardBase: 0.05,
-  guardStep: 0.03,
-  guardCap: 0.34,
-  guardFactor: 0.45,
+  guardStep: 0.02,
+  guardCap: 0.22,
+  guardFactor: 0.5,
   comboWindowBase: 2.1,
-  comboWindowStep: 0.07,
-  comboWindowMin: 1.1,
+  comboWindowStep: 0.05,
+  comboWindowMin: 1.6,
   koDelayBase: 2.5,
   koDelayStep: 0.08,
   koDelayMin: 1.5,
