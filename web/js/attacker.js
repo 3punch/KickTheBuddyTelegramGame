@@ -6,7 +6,6 @@
 
 import { drawRig } from "./weaponry.js";
 
-const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -179,6 +178,7 @@ export class Attacker {
       hits: (weapon.hits || [{ at: 0.7, mult: 1 }]).map((hit) => ({ ...hit, done: false })),
       onHit,
       unit,
+      width,
       seed: Math.random() * 100,
       done: false,
     };
@@ -196,12 +196,29 @@ export class Attacker {
         const hit = swing.hits[h];
         if (!hit.done && p >= hit.at) {
           hit.done = true;
+          // Direction of travel at the moment of contact: a bat sweeping left
+          // pushes the body left, an anvil falling pushes it down.
+          const pose = this._poseAt(swing, p);
+          const earlier = this._poseAt(swing, Math.max(0, p - 0.05));
+          let dirX = pose.x - earlier.x;
+          let dirY = pose.y - earlier.y;
+          const reach = Math.hypot(dirX, dirY);
+          if (reach > 0.001) {
+            dirX /= reach;
+            dirY /= reach;
+          } else {
+            dirX = swing.target.x < (swing.width || 0) / 2 ? 1 : -1;
+            dirY = 0;
+          }
           if (swing.onHit) {
             swing.onHit({
               x: swing.target.x,
               y: swing.target.y,
+              hitX: pose.x,
+              hitY: pose.y,
+              dirX,
+              dirY,
               mult: hit.mult ?? 1,
-              index: h,
               weapon: swing.weapon,
             });
           }
@@ -296,6 +313,3 @@ export class Attacker {
     ctx.restore();
   }
 }
-
-export { PROFILES };
-export const TAU_CONST = TAU;

@@ -11,6 +11,7 @@ import {
   globalStats,
 } from "./db.js";
 import { sendJson } from "./static.js";
+import { searchWeb, exaEnabled } from "./exa.js";
 import { handleUpdate } from "./telegram.js";
 
 const MAX_BODY = 64 * 1024;
@@ -84,6 +85,18 @@ export async function handleApi(req, res, url) {
       assets: getManifest(),
       serverTime: Date.now(),
     });
+    return true;
+  }
+
+  if (path === "/api/search" && req.method === "GET") {
+    if (!exaEnabled()) {
+      sendJson(res, 503, { ok: false, error: "exa_not_configured" });
+      return true;
+    }
+    const query = (url.searchParams.get("q") || "").trim();
+    const limit = Number(url.searchParams.get("limit")) || 5;
+    const results = await searchWeb(query, { numResults: limit });
+    sendJson(res, 200, { ok: true, query, results });
     return true;
   }
 

@@ -19,9 +19,20 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function groundLimitForImage(doll) {
-  return 12 * doll.scale;
-}
+/* Mass and flinch behaviour per body part: light limbs flail, the torso absorbs. */
+const PART_PHYSICS = {
+  head: { mass: 0.78, gain: 1.45, arm: 1.35 },
+  torso: { mass: 1.15, gain: 1, arm: 1 },
+  hips: { mass: 1.35, gain: 0.72, arm: 0.55 },
+  armL: { mass: 0.4, gain: 1.45, arm: 0.9 },
+  foreL: { mass: 0.28, gain: 1.7, arm: 0.9 },
+  armR: { mass: 0.4, gain: 1.45, arm: 0.9 },
+  foreR: { mass: 0.28, gain: 1.7, arm: 0.9 },
+  legL: { mass: 0.85, gain: 0.95, arm: 0.5 },
+  shinL: { mass: 0.6, gain: 0.85, arm: 0.4 },
+  legR: { mass: 0.85, gain: 0.95, arm: 0.5 },
+  shinR: { mass: 0.6, gain: 0.85, arm: 0.4 },
+};
 
 const COLORS = {
   skin: "#f7c9a3",
@@ -59,12 +70,10 @@ export class Doll {
     this.ragdoll = false;
     this.knockedOut = false;
     this.reviveTimer = 0;
-    this.koTimer = 0;
     this.squash = { x: 1, y: 1, vx: 0, vy: 0 };
     this.bandaids = [];
     this.injuries = [];
     this.dragging = false;
-    this.dragLimp = false;
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
@@ -73,6 +82,11 @@ export class Doll {
     this.dollImage = null;
     this.dollMeta = null;
     this.hitFlash = 0;
+    // Physical state that sells the weight of a hit: off-balance meter,
+    // spectacles knocked out of place, and held breath after a gut shot.
+    this.stagger = 0;
+    this.breathHold = 0;
+    this.glasses = { x: 0, y: 0, rot: 0, vx: 0, vy: 0, vrot: 0 };
     this.onImpact = options.onImpact || (() => {});
     this.groundY = 0;
     this._buildSkeleton();
@@ -213,9 +227,7 @@ export class Doll {
     this.ragdoll = false;
     this.knockedOut = false;
     this.reviveTimer = 0;
-    this.koTimer = 0;
     this.dragging = false;
-    this.dragLimp = false;
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
@@ -225,6 +237,9 @@ export class Doll {
     this.bandaids = [];
     this.injuries = [];
     this.squash = { x: 1, y: 1, vx: 0, vy: 0 };
+    this.stagger = 0;
+    this.breathHold = 0;
+    this.glasses = { x: 0, y: 0, rot: 0, vx: 0, vy: 0, vrot: 0 };
     for (const key of this.order) {
       const n = this.nodes[key];
       n.angle = n.base.angle;
@@ -279,7 +294,6 @@ export class Doll {
       expressionTimer: this.expressionTimer,
     };
     this.dragging = true;
-    this.dragLimp = false;
     return true;
   }
 
@@ -287,7 +301,6 @@ export class Doll {
   dragTo(x, y) {
     if (!this.dragging || !this.dragAnchor) return false;
     this.dragTarget = { x, y };
-    this.dragLimp = true;
     this.ragdoll = true;
     if (!this.knockedOut) {
       this.reviveTimer = Math.max(this.reviveTimer, 1.4);
@@ -334,7 +347,6 @@ export class Doll {
       this.expressionTimer = state.expressionTimer;
     }
     this.dragging = false;
-    this.dragLimp = false;
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
@@ -347,7 +359,6 @@ export class Doll {
     if (!this.dragging) return false;
     const state = this.dragState;
     this.dragging = false;
-    this.dragLimp = false;
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
@@ -382,7 +393,18 @@ export class Doll {
     }
     this.stun = Math.max(0, this.stun - step);
     this.hitFlash = Math.max(0, this.hitFlash - step * 3.4);
+    this.stagger = Math.max(0, this.stagger - step * 1.6);
+    this.breathHold = Math.max(0, this.breathHold - step);
     for (const injury of this.injuries) injury.age += step;
+
+    // spectacles are a separate little spring: they slide, tilt, then settle
+    const g = this.glasses;
+    g.vx += (-g.x * 120 - g.vx * 14) * step;
+    g.vy += (-g.y * 120 - g.vy * 14) * step;
+    g.vrot += (-g.rot * 90 - g.vrot * 10) * step;
+    g.x = clamp(g.x + g.vx * step, -0.18, 0.18);
+    g.y = clamp(g.y + g.vy * step, -0.1, 0.18);
+    g.rot = clamp(g.rot + g.vrot * step, -0.35, 0.35);
 
     // squash & stretch spring
     const sq = this.squash;
@@ -503,8 +525,6 @@ export class Doll {
       if (this.reviveTimer <= 0 && landed) this._standUp();
       else if (this.reviveTimer <= 0) this.reviveTimer = 0.12;
     }
-    this.koTimer = Math.max(0, this.koTimer - step);
-
     this._updateWorld();
   }
 
@@ -588,27 +608,105 @@ export class Doll {
 
   /* ── reactions ───────────────────────────────────────────────────────── */
 
-  hurt(amount, point, impulse = 1, { heavy = false } = {}) {
+  /**
+   * Apply a hit.
+   *
+   * `dirX`/`dirY` is the direction the striking weapon is travelling at the
+   * instant of contact, so a downward hammer flattens him while a bat coming
+   * from the right drives him right. When omitted it falls back to the old
+   * "away from the touched side" rule.
+   */
+  hurt(amount, point, impulse = 1, { heavy = false, dirX = null, dirY = 0 } = {}) {
     if (this.knockedOut) return null;
     const shape = point?.part ? point : this.hitTest(point?.x ?? 0, point?.y ?? 0, 40);
     const part = shape?.part || "torso";
     const node = this.nodes[part] || this.nodes.torso;
     const bodyX = this.dollImage ? this.basePosition.x + this.root.ox * 1.15 : this.basePosition.x + this.root.ox;
-    const dir = (point?.x ?? this.basePosition.x) < bodyX ? 1 : -1;
+    let dx = Number.isFinite(dirX) ? dirX : (point?.x ?? this.basePosition.x) < bodyX ? 1 : -1;
+    let dy = Number.isFinite(dirY) ? dirY : 0;
+    const mag = Math.hypot(dx, dy) || 1;
+    dx /= mag;
+    dy /= mag;
 
-    node.vel += dir * impulse * 6 + (Math.random() - 0.5) * 2;
-    if (part === "head") this.nodes.torso.vel += dir * impulse * 2.4;
-    this.expression = heavy ? "dizzy" : Math.random() < 0.4 ? "hurt" : "annoyed";
-    this.expressionTimer = heavy ? 1.1 : part === "head" ? 0.55 : 0.4;
+    const phys = PART_PHYSICS[part] || PART_PHYSICS.torso;
+    const force = clamp(impulse, 0, 8) * phys.gain;
+
+    // torque on the struck limb: light parts fly, heavy parts absorb
+    node.vel += dx * force * 5.6 + (Math.random() - 0.5) * 1.6;
+
+    if (part === "head") {
+      this.nodes.torso.vel -= dx * force * 0.3;
+      this.nodes.armL.vel -= dx * force * 0.95;
+      this.nodes.armR.vel -= dx * force * 0.95;
+      this.nodes.foreL.vel -= dx * force * 0.65;
+      this.nodes.foreR.vel -= dx * force * 0.65;
+      if (impulse > 0.5) {
+        this.glasses.vx += dx * 2.6 * Math.min(1.6, impulse);
+        this.glasses.vrot += dx * 2.9 * Math.min(1.6, impulse);
+        this.glasses.vy += 0.9 * Math.min(1.4, impulse);
+      }
+      this.stun = Math.max(this.stun, 0.12 + (heavy ? 0.45 : 0));
+    } else if (part === "torso" || part === "hips") {
+      // whiplash: the head and arms lag behind the chest
+      this.nodes.head.vel -= dx * force * 1.05;
+      this.nodes.armL.vel -= dx * force * 1.25;
+      this.nodes.armR.vel -= dx * force * 1.25;
+      this.nodes.foreL.vel -= dx * force * 0.7;
+      this.nodes.foreR.vel -= dx * force * 0.7;
+      this.nodes.legL.vel -= dx * force * 0.4;
+      this.nodes.legR.vel -= dx * force * 0.4;
+      this.breathHold = 0.6;
+    } else {
+      // a limb passes the blow on to the joint above it
+      const joint = {
+        armL: "torso", foreL: "armL", armR: "torso", foreR: "armR",
+        legL: "torso", shinL: "legL", legR: "torso", shinR: "legR",
+      }[part];
+      if (joint) this.nodes[joint].vel -= dx * force * 0.55;
+      const mirror = { armL: "armR", foreL: "foreR", armR: "armL", foreR: "foreL" }[part];
+      if (mirror) this.nodes[mirror].vel -= dx * force * 0.9;
+      if (part.startsWith("leg")) {
+        // knees buckle under a low hit
+        this.nodes[part.replace("leg", "shin")].vel += dx * force * 1.5;
+      } else if (part.startsWith("shin")) {
+        this.nodes[part.replace("shin", "leg")].vel -= dx * force * 1.2;
+      }
+    }
+
+    // a blow from above compresses the whole body instead of shoving it
+    if (dy > 0.4) {
+      this.nodes.legL.vel -= dy * force * 0.8;
+      this.nodes.legR.vel -= dy * force * 0.8;
+      this.nodes.shinL.vel += dy * force * 1.1;
+      this.nodes.shinR.vel += dy * force * 1.1;
+    }
+
+    this.expression = heavy ? "dizzy" : part === "head" || this.breathHold > 0 ? "hurt" : Math.random() < 0.4 ? "hurt" : "annoyed";
+    this.expressionTimer = heavy ? 1.1 : part === "head" ? 0.6 : 0.45;
     this.hitFlash = 1;
 
     const r = this.root;
-    r.vx += dir * impulse * (this.ragdoll ? 30 : 56);
-    r.vy -= impulse * (this.ragdoll ? 10 : 16);
-    r.vAngle += dir * impulse * 0.75;
+    // only the mass actually behind the blow moves the whole body; a slapped
+    // forearm mostly spins the arm instead of launching the Professor
+    const transfer = phys.mass;
+    r.vx += dx * impulse * (this.ragdoll ? 26 : 40) * transfer;
+    r.vy += dy * impulse * (this.ragdoll ? 22 : 30) * transfer - impulse * 4 * transfer;
+    r.vAngle += dx * impulse * 0.7 * phys.arm * transfer;
 
-    this.squash.vx += (Math.random() < 0.5 ? -1 : 1) * 3 * Math.min(1.6, impulse);
-    this.squash.vy -= 2.2 * Math.min(1.6, impulse);
+    this.squash.vx += dx * 2.4 * Math.min(1.8, impulse);
+    this.squash.vy -= (2.2 + Math.max(0, dy) * 2.6) * Math.min(1.8, impulse);
+
+    // enough accumulated force in a short window makes him take a step back
+    this.stagger = Math.min(6, this.stagger + force * (part === "head" ? 1.15 : 0.9));
+    if (!this.ragdoll && !this.dragging && this.stagger > 2.4) {
+      r.ox = clamp(r.ox + dx * 22 * this.scale, -90 * this.scale, 90 * this.scale);
+      this.stagger = 0.9;
+      this.stun = Math.max(this.stun, 0.22);
+      this.nodes.legL.vel += dx * 1.8;
+      this.nodes.legR.vel += dx * 1.8;
+      this.onImpact("stumble", this.basePosition.x + r.ox, this.groundY, 130);
+    }
+
     const injury = this._addInjury(amount, point || {}, part, { heavy });
 
     if (this.dollImage) {
@@ -724,7 +822,6 @@ export class Doll {
     this.ragdoll = false;
     this.knockedOut = false;
     this.dragging = false;
-    this.dragLimp = false;
     this.dragState = null;
     this.expression = "dizzy";
     this.expressionTimer = 0.9;
@@ -736,6 +833,9 @@ export class Doll {
     r.vx = 0;
     r.vAngle = 0;
     this.squash.vy -= 3;
+    this.stagger = 0;
+    this.breathHold = 0;
+    this.glasses = { x: 0, y: 0, rot: 0, vx: 0, vy: 0, vrot: 0 };
     for (const key of this.order) this.nodes[key].vel = (Math.random() - 0.5) * 4;
   }
 
@@ -1272,11 +1372,17 @@ export class Doll {
       }
     }
 
-    // glasses
+    // glasses — knocked crooked by head shots, then settling back
     const gy = eyeY - R * 0.02;
     const gw = R * 0.42;
     const gh = R * 0.38;
     ctx.save();
+    const specs = this.glasses;
+    if (specs && (specs.x || specs.y || specs.rot)) {
+      ctx.translate(cx + specs.x * R, gy + specs.y * R);
+      ctx.rotate(specs.rot);
+      ctx.translate(-cx, -gy);
+    }
     for (const dir of [-1, 1]) {
       const gx = cx + dir * eyeDX;
       roundRect(ctx, gx - gw / 2, gy - gh / 2, gw, gh, R * 0.14);

@@ -465,6 +465,21 @@ export function weaponLabel(weapon, lang) {
 
 export const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 
+/**
+ * What kind of contact a weapon makes, used for feedback (sparks, cuts, smoke)
+ * and for the physical reaction it should provoke.
+ */
+export function impactKind(weapon) {
+  if (!weapon) return "blunt";
+  if (weapon.style === "boom") return "blast";
+  if (weapon.style === "zap") return "shock";
+  if (weapon.style === "foam") return "foam";
+  if (weapon.rig === "saw") return "blade";
+  if (weapon.motion === "projectile") return "projectile";
+  if (["pan", "bell", "hammer", "anvil"].includes(weapon.rig)) return "metal";
+  return "blunt";
+}
+
 export const UPGRADES = [
   {
     id: "power",
@@ -518,7 +533,7 @@ export const BUILTIN_VOICES = [
   { id: "robot", name: "Lab Robot", pitch: 1.05, rate: 0.7, emoji: "🤖" },
 ];
 
-export const BUILTIN_BACKGROUNDS = [{ id: "classroom", name: "Night Classroom", builtin: true }];
+export const BUILTIN_BACKGROUNDS = [{ id: "classroom", name: "Night Lecture Hall", builtin: true }];
 
 export const BUILTIN_FACES = [{ id: "cartoon", name: "Cartoon Professor", builtin: true }];
 
@@ -527,4 +542,42 @@ export function coinReward(damage, coinBonusLevel = 0, koBonus = 0) {
   const base = Math.floor(damage / 12);
   const bonus = 1 + coinBonusLevel * 0.1;
   return Math.max(1, Math.round(base * bonus)) + koBonus;
+}
+
+/**
+ * Round difficulty. A round only feels harder if the Professor himself
+ * changes: he takes more punishment, reads the player's swings, has less
+ * patience for combos and gets back on his feet sooner.
+ *
+ * The numbers grow on a soft curve so late rounds stay winnable; `hp` is a
+ * multiplier on the player's HP pool, not an absolute value.
+ */
+export const ROUND_CURVE = {
+  hpStep: 0.18,
+  hpCap: 4.2,
+  guardBase: 0.05,
+  guardStep: 0.03,
+  guardCap: 0.34,
+  guardFactor: 0.45,
+  comboWindowBase: 2.1,
+  comboWindowStep: 0.07,
+  comboWindowMin: 1.1,
+  koDelayBase: 2.5,
+  koDelayStep: 0.08,
+  koDelayMin: 1.5,
+};
+
+/** Everything the game needs to make round `round` (1-based) harder. */
+export function roundDifficulty(round = 1) {
+  const step = Math.max(0, Math.floor(round) - 1);
+  const { hpStep, hpCap, guardBase, guardStep, guardCap } = ROUND_CURVE;
+  return {
+    hp: Math.min(hpCap, Math.pow(1 + hpStep, step)),
+    guard: Math.min(guardCap, guardBase + step * guardStep),
+    comboWindow: Math.max(
+      ROUND_CURVE.comboWindowMin,
+      ROUND_CURVE.comboWindowBase - step * ROUND_CURVE.comboWindowStep
+    ),
+    koDelay: Math.max(ROUND_CURVE.koDelayMin, ROUND_CURVE.koDelayBase - step * ROUND_CURVE.koDelayStep),
+  };
 }

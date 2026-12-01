@@ -46,6 +46,7 @@ export const config = {
     .map((id) => id.trim())
     .filter(Boolean),
   usePolling: process.env.USE_POLLING === "1",
+  exaApiKey: (process.env.EXA_API_KEY || "").trim(),
   startCoins: num(process.env.START_COINS, 250),
   isProduction: process.env.NODE_ENV === "production",
 };

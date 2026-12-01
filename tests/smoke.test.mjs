@@ -252,6 +252,9 @@ test("client boots, renders frames and opens every sheet", async () => {
     assert.equal(game.koActive, false, "round restarted after KO");
     assert.equal(game.hp, game.maxHp, "hp refilled");
     assert.ok(game.roundNumber >= 2, "round counter advanced");
+    assert.ok(game.difficulty.hp > 1, "the next round is tougher");
+    assert.ok(game.maxHp > 1000, "the Professor's HP pool grew with the round");
+    assert.ok(game.difficulty.guard > 0.05, "later rounds also guard");
 
     // a preview swing must never deal damage
     const hpBefore = game.hp;

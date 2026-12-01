@@ -112,6 +112,70 @@ export class Effects {
     }
   }
 
+  /** White-hot blade streak plus a thin red line — reads as a cut, not a bump. */
+  cut(x, y, angle = 0, power = 1) {
+    this._push({
+      type: "cut",
+      x,
+      y,
+      rot: angle,
+      life: 0.24,
+      size: 2.6 + Math.min(1.8, power) * 1.4,
+      width: 34 + power * 26,
+    });
+    for (let i = 0; i < 4; i += 1) {
+      this._push({
+        type: "spark",
+        x,
+        y,
+        vx: Math.cos(angle + rand(-0.7, 0.7)) * rand(120, 340),
+        vy: Math.sin(angle + rand(-0.7, 0.7)) * rand(120, 340),
+        g: 700,
+        life: rand(0.16, 0.34),
+        size: rand(1.2, 2.6),
+        color: "#fff2d0",
+        drag: 3,
+      });
+    }
+  }
+
+  /** Metal-on-metal shower for pans, bells and anvils. */
+  sparks(x, y, angle = -Math.PI / 2, power = 1, count = 10) {
+    for (let i = 0; i < count; i += 1) {
+      const a = angle + rand(-1.2, 1.2);
+      const speed = rand(160, 520) * Math.min(1.8, power);
+      this._push({
+        type: "spark",
+        x,
+        y,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        g: 900,
+        life: rand(0.18, 0.42),
+        size: rand(1.2, 3),
+        color: pick(["#fff3c4", "#ffd166", "#ffb347"]),
+        drag: 2.2,
+      });
+    }
+  }
+
+  smoke(x, y, count = 6) {
+    for (let i = 0; i < count; i += 1) {
+      this._push({
+        type: "smoke",
+        x: x + rand(-22, 22),
+        y: y + rand(-16, 16),
+        vx: rand(-60, 60),
+        vy: rand(-90, -20),
+        g: -30,
+        life: rand(0.5, 1.0),
+        size: rand(8, 20),
+        color: "rgba(74,72,80,0.5)",
+        drag: 1.4,
+      });
+    }
+  }
+
   zap(x, y, targetX, targetY) {
     this._push({
       type: "bolt",
@@ -368,6 +432,31 @@ export class Effects {
             ctx.font = `900 ${p.size * 1.3}px system-ui, sans-serif`;
             ctx.fillText("!", p.x + ctx.measureText(p.text).width / 2 + 8, p.y);
           }
+          break;
+        }
+        case "cut": {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "rgba(255,248,225,0.95)";
+          ctx.lineWidth = p.size * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(-p.width, 0);
+          ctx.lineTo(p.width, 0);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(176,18,44,0.55)";
+          ctx.lineWidth = p.size;
+          ctx.beginPath();
+          ctx.moveTo(-p.width * 0.78, p.size * 0.45);
+          ctx.lineTo(p.width * 0.78, p.size * 0.45);
+          ctx.stroke();
+          break;
+        }
+        case "smoke": {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.6 + t * 2.2), 0, TAU);
+          ctx.fill();
           break;
         }
         case "word": {

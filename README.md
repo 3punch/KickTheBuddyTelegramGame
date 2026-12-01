@@ -1,7 +1,7 @@
 # 🥊 Kick the Professor
 
 A professional, physics-based **“kick the buddy”** game that runs as a **Telegram Mini App**.
-The Professor kept you after class — now it's payback. Kick, punch and swing nine
+The Professor kept you after the lecture — now it's payback. Kick, punch and swing nine
 weapons, wreck his HP, chain combos, farm coins, upgrade your gear and climb a
 global leaderboard. And yes: **you can swap his face, the whole background and the
 voice** — from inside the game (Studio) or by dropping files into `web/assets/`.
@@ -151,6 +151,7 @@ server/                 zero-dependency Node backend (ESM)
   telegram.js           Bot API client, commands, webhook/menu setup, polling
   validation.js         initData HMAC verification
   assets.js             asset folder scanner + manifest
+  exa.js                Exa web search (highlights) for the /api/search route
   db.js                 SQLite (node:sqlite) players/rounds/leaderboard
   static.js             static files, gzip, ETag, CSP for Telegram WebView
 
@@ -183,6 +184,7 @@ docs/                   asset guide, deployment guide, previews
 | `POST` | `/api/session` | verify `initData`, upsert player, return rank |
 | `POST` | `/api/score` | record a round (HMAC-verified in Telegram, anonymous guest ID in preview; rate-limited) |
 | `GET` | `/api/leaderboard?period=all\|week&limit=20` | rankings |
+| `GET` | `/api/search?q=…&limit=5` | Exa web search with highlights (needs `EXA_API_KEY`, else 503) |
 | `GET` | `/api/stats` | global totals |
 | `POST` | `/telegram/webhook/:secret` | Telegram updates |
 

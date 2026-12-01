@@ -6,11 +6,26 @@ import { Effects } from "./effects.js";
 import { Background } from "./background.js";
 import { audio } from "./audio.js";
 import { haptic } from "./telegram.js";
-import { WEAPON_BY_ID } from "./content.js";
-import { coinReward } from "./content.js";
+import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js";
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/* Aiming at a body part changes what a hit is worth and how it reads. */
+const PART_DAMAGE = {
+  head: 1.45,
+  torso: 1.05,
+  hips: 0.95,
+  armL: 0.62,
+  armR: 0.62,
+  foreL: 0.5,
+  foreR: 0.5,
+  legL: 0.68,
+  legR: 0.68,
+  shinL: 0.55,
+  shinR: 0.55,
+};
+
 
 export class Game {
   constructor(canvas, { store, onHud, onRoundEnd, onMilestone } = {}) {
@@ -35,7 +50,9 @@ export class Game {
 
     this.weaponId = store.state.equipped || "kick";
     this.cooldowns = {};
-    this.maxHp = store.maxHp;
+    this.roundNumber = 1;
+    this.difficulty = roundDifficulty(this.roundNumber);
+    this.maxHp = this._roundHp();
     this.hp = this.maxHp;
     this.combo = 0;
     this.comboTimer = 0;
@@ -43,7 +60,6 @@ export class Game {
     this.rage = 0;
     this.rageTime = 0;
     this.round = this._freshRound();
-    this.roundNumber = 1;
     this.shake = 0;
     this.hitStop = 0;
     this.timeScale = 1;
@@ -52,6 +68,8 @@ export class Game {
     this.taunt = null;
     this.tauntTimer = 6 + Math.random() * 4;
     this.flash = 0;
+    this.camKick = { x: 0, y: 0 };
+    this.camZoom = 0;
     this.running = false;
     this.paused = false;
     this.lastTime = 0;
@@ -79,6 +97,11 @@ export class Game {
 
   _freshRound() {
     return { damage: 0, hits: 0, maxCombo: 0, coins: 0, kos: 0, crits: 0 };
+  }
+
+  /** HP for the current round, on top of the player's Toughness upgrades. */
+  _roundHp(round = this.roundNumber) {
+    return Math.round(this.store.maxHp * roundDifficulty(round).hp);
   }
 
   /* ── lifecycle ───────────────────────────────────────────────────────── */
@@ -141,13 +164,12 @@ export class Game {
     this.effects.reduceMotion = this.reduceMotion;
     this.effects.showNumbers = settings.damageNumbers !== false;
     audio.setEnabled(settings.sound !== false);
-    this.backgroundFx = settings.sound;
     this.hudDirty = true;
   }
 
   refreshStats() {
     const previousMax = this.maxHp;
-    this.maxHp = this.store.maxHp;
+    this.maxHp = this._roundHp();
     if (this.hp > this.maxHp) this.hp = this.maxHp;
     if (this.hp <= 0) this.hp = this.maxHp;
     if (previousMax !== this.maxHp) this.hudDirty = true;
@@ -400,27 +422,41 @@ export class Game {
     if (this.koActive) return;
     const mult = event.mult ?? 1;
     const part = target.part || "torso";
-    const hitX = event.x;
-    const hitY = event.y;
+    // sparks and numbers appear where the weapon really landed, not where the finger was
+    const hitX = Number.isFinite(event.hitX) ? event.hitX : event.x;
+    const hitY = Number.isFinite(event.hitY) ? event.hitY : event.y;
+    const dirX = Number.isFinite(event.dirX) ? event.dirX : hitX < this.doll.basePosition.x ? 1 : -1;
+    const dirY = Number.isFinite(event.dirY) ? event.dirY : 0;
+    const kind = impactKind(weapon);
+    const zone = PART_DAMAGE[part] ?? 1;
 
     const stunned = this.doll.stun > 0;
-    const crit = Math.random() < this.store.critChance;
-    let damage = weapon.damage * mult * this.store.damageMultiplier;
+    // later rounds: he reads the swing and raises a forearm — rarely against a
+    // head shot, and never while he is still dazed
+    const guardChance = this.difficulty.guard * (part === "head" ? 0.35 : 1);
+    const guarded = !stunned && Math.random() < guardChance;
+    const crit = !guarded && Math.random() < this.store.critChance + (part === "head" ? 0.07 : 0);
+    let damage = weapon.damage * mult * this.store.damageMultiplier * zone;
     if (this.rageTime > 0) damage *= 2;
     if (stunned) damage *= 1.15;
     if (crit) damage *= 2.5;
     damage *= 1 + Math.min(0.8, this.combo * 0.008);
+    if (guarded) damage *= ROUND_CURVE.guardFactor;
+    // no two swings land identically
+    damage *= 0.94 + Math.random() * 0.12;
     damage = Math.max(1, Math.round(damage));
 
     this.hp = Math.max(0, this.hp - damage);
     this.round.damage += damage;
     this.round.hits += 1;
     if (crit) this.round.crits += 1;
-    this.combo += 1;
-    this.comboTimer = 2.1;
-    this.bestCombo = Math.max(this.bestCombo, this.combo);
-    this.round.maxCombo = Math.max(this.round.maxCombo, this.combo);
-    this.rage = clamp(this.rage + (crit ? 5.5 : 3.1), 0, 100);
+    if (!guarded) {
+      this.combo += 1;
+      this.comboTimer = this.difficulty.comboWindow;
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
+      this.round.maxCombo = Math.max(this.round.maxCombo, this.combo);
+    }
+    this.rage = clamp(this.rage + (crit ? 5.5 : guarded ? 1 : 3.1), 0, 100);
     if (this.rage >= 100 && this.rageTime <= 0) this._activateRage();
 
     const coinGain = (damage / 14) * this.store.coinMultiplier;
@@ -433,13 +469,17 @@ export class Game {
     }
 
     const power = clamp(damage / 220, 0.5, 3.2);
-    const injury = this.doll.hurt(damage, { x: hitX, y: hitY, part }, (weapon.knock || 1) * mult, {
-      heavy: Boolean(weapon.stun),
+    const impulse =
+      (weapon.knock || 1) * mult * (0.9 + Math.min(0.8, power * 0.18)) * (guarded ? 0.35 : 1);
+    const injury = this.doll.hurt(damage, { x: hitX, y: hitY, part }, impulse, {
+      heavy: Boolean(weapon.stun) && !guarded,
+      dirX,
+      dirY,
     });
     if (injury?.bloodBurst) this.effects.splatter(hitX, hitY, Math.min(9, 3 + Math.ceil(power * 2)));
     if (weapon.stun) this.doll.stun = Math.max(this.doll.stun, weapon.stun);
 
-    const angle = Math.atan2(hitY - this.doll.basePosition.y, hitX - this.doll.basePosition.x);
+    const angle = Math.atan2(dirY, dirX);
     const colors = {
       kick: "#ffe08a",
       punch: "#ffd9a0",
@@ -450,11 +490,23 @@ export class Game {
       boom: "#ffb37a",
       sonic: "#88e7ff",
     };
-    this.effects.impact(hitX, hitY, {
-      power,
-      color: colors[weapon.style] || "#ffd166",
-      angle: angle + Math.PI,
-    });
+    const color = colors[weapon.style] || "#ffd166";
+    // debris sprays along the weapon's travel, not away from the body centre
+    this.effects.impact(hitX, hitY, { power: guarded ? power * 0.5 : power, color, angle });
+    if (guarded) {
+      this.effects.word(hitX, hitY - 34, "BLOCKED", { color: "#cfd8ea", size: 14, life: 0.55 });
+      this.effects.sparks(hitX, hitY, angle, power * 0.6, 5);
+    }
+    if (kind === "blade") this.effects.cut(hitX, hitY, angle, power);
+    if (kind === "metal" || kind === "shock") this.effects.sparks(hitX, hitY, angle, power, kind === "shock" ? 8 : 12);
+    if (kind === "blast") this.effects.smoke(hitX, hitY, 7);
+    if (kind === "blunt" && power > 1.4) this.effects.dust(hitX, hitY, Math.round(3 + power * 2));
+
+    // a real camera takes the hit: a small directional kick plus a punch-in on head shots
+    const kick = clamp(damage / 340, 0.4, 4.5) * (this.reduceMotion ? 0.3 : 1);
+    this.camKick.x += dirX * kick * 4.5;
+    this.camKick.y += dirY * kick * 4.5;
+    this.camZoom = Math.max(this.camZoom, part === "head" ? Math.min(0.018, damage / 45000) : 0);
     this.effects.damageNumber(hitX, hitY - 22, damage, { crit });
     if (crit) {
       this.effects.word(hitX, hitY - 58, "CRIT!", { color: "#ffd84d", size: 16, life: 0.8 });
@@ -474,12 +526,12 @@ export class Game {
     }
 
     this.shake = Math.max(this.shake, clamp(damage / 70, 2, 14) * (this.reduceMotion ? 0.35 : 1));
-    this.hitStop = Math.max(
-      this.hitStop,
-      weapon.style === "boom" ? 0.12 : clamp(damage / 1900, 0.02, 0.08)
-    );
+    const stop = clamp(damage / 1900, 0.02, 0.08) * (part === "head" ? 1.25 : 1);
+    this.hitStop = Math.max(this.hitStop, weapon.style === "boom" ? 0.12 : stop);
 
-    audio.sfx(weapon.sound, { volume: 0.95, pitch: 0.94 + Math.random() * 0.14 });
+    // the same weapon sounds thicker on a torso hit and tighter on a skull
+    const pitchByPart = part === "head" ? 1.1 : part.startsWith("leg") || part.startsWith("shin") ? 0.92 : 1;
+    audio.sfx(weapon.sound, { volume: 0.95, pitch: (0.94 + Math.random() * 0.14) * pitchByPart });
     if (weapon.stun) audio.voice("special", { chance: 0.65 });
     else audio.voice("hit", { chance: part === "head" ? 0.55 : 0.32 });
 
@@ -502,7 +554,7 @@ export class Game {
 
   _beginKo() {
     this.koActive = true;
-    this.koDelay = 2.5;
+    this.koDelay = this.difficulty.koDelay;
     this.round.kos += 1;
     this.doll.ko(2.35);
     this.timeScale = 0.35;
@@ -545,12 +597,21 @@ export class Game {
     this.koActive = false;
     this.doll.finishKnockout();
     this.roundNumber += 1;
+    this.difficulty = roundDifficulty(this.roundNumber);
+    this.maxHp = this._roundHp();
     this.round = this._freshRound();
     this.hp = this.maxHp;
     this.combo = 0;
     this.rage = Math.min(this.rage, 35);
     this.tauntTimer = 3;
     this.hudDirty = true;
+    // announce the step up so the ramp is visible, not just felt
+    this.effects.word(this.doll.basePosition.x, this.height * 0.34, `ROUND ${this.roundNumber}`, {
+      color: "#ffe6a8",
+      size: 26,
+      life: 1.3,
+      vy: -26,
+    });
   }
 
   /* ── loop ────────────────────────────────────────────────────────────── */
@@ -578,7 +639,7 @@ export class Game {
     scale = clamp(scale, 0.04, 1.2);
 
     this._update(dt * scale, dt);
-    this._render(dt);
+    this._render();
   }
 
   _update(dt, realDt) {
@@ -616,11 +677,33 @@ export class Game {
       this.tauntTimer -= realDt;
       if (this.tauntTimer <= 0) {
         this.tauntTimer = 8 + Math.random() * 7;
+        // university, not high school: he is a lecturer with tenure and a grudge
         const bank = {
-          en: ["Is that all?", "Detention!", "Class, settle down.", "Pathetic effort!"],
-          ar: ["هذا كل ما لديك؟", "احتجاز!", "اجلسوا يا طلاب!"],
-          de: ["War das alles?", "Nachsitzen!", "Ruhe bitte!"],
-          es: ["¿Eso es todo?", "¡Castigado!", "¡Silencio en clase!"],
+          en: [
+            "See me after the lecture.",
+            "This is a university, not a playground!",
+            "Your thesis is due Monday.",
+            "Attendance is mandatory.",
+            "I have tenure. You do not.",
+          ],
+          ar: [
+            "راجعني بعد المحاضرة.",
+            "هذه جامعة، ليست ملعباً!",
+            "بحثك موعده يوم الاثنين.",
+            "الحضور إلزامي.",
+          ],
+          de: [
+            "Kommen Sie nach der Vorlesung zu mir.",
+            "Das ist eine Universität, kein Spielplatz!",
+            "Ihre Hausarbeit ist am Montag fällig.",
+            "Anwesenheitspflicht!",
+          ],
+          es: [
+            "Nos vemos después de la clase.",
+            "¡Esto es una universidad, no un patio de recreo!",
+            "Su tesis vence el lunes.",
+            "La asistencia es obligatoria.",
+          ],
         };
         const lang = (document.documentElement.lang || "en").slice(0, 2);
         const list = bank[lang] || bank.en;
@@ -632,6 +715,10 @@ export class Game {
       this.taunt.life -= realDt;
       if (this.taunt.life <= 0) this.taunt = null;
     }
+
+    this.camKick.x *= Math.pow(0.0009, realDt);
+    this.camKick.y *= Math.pow(0.0009, realDt);
+    this.camZoom *= Math.pow(0.03, realDt);
 
     this.doll.update(step);
     this.attacker.update(realDt);
@@ -678,13 +765,25 @@ export class Game {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    ctx.save();
-    if (this.shake > 0.1) {
-      ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
-    }
-    this.background.draw(ctx);
+    const shakeX = this.shake > 0.1 ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = this.shake > 0.1 ? (Math.random() - 0.5) * this.shake : 0;
 
-    // pointer ring below the doll
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+    this.background.draw(ctx);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+    // impact zoom stays tiny so the stage never feels seasick
+    if (this.camZoom > 0.0005) {
+      const zoom = 1 + this.camZoom;
+      ctx.translate(w / 2, h * 0.52);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-w / 2, -h * 0.52);
+    }
+    ctx.translate(this.camKick.x, this.camKick.y);
+
     this.doll.draw(ctx);
     this.attacker.draw(ctx, { unit: this.unit });
     this.effects.draw(ctx);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Doll } from "../web/js/doll.js";
-import { WEAPONS } from "../web/js/content.js";
+import { ROUND_CURVE, WEAPONS, roundDifficulty } from "../web/js/content.js";
 import { RIG_NAMES } from "../web/js/weaponry.js";
 
 function makeDoll({ cutout = false } = {}) {
@@ -75,6 +75,49 @@ test("a heavy hit stains the cut-out plush at its transformed contact point", ()
   assert.equal(injury.blood, true);
   assert.ok(injury.u > 0 && injury.u < 1);
   assert.ok(injury.v > 0 && injury.v < 1);
+});
+
+test("hits are driven by the weapon's direction and unsettle the body", () => {
+  const doll = makeDoll();
+  const head = doll.shapes.find((item) => item.part === "head");
+  const startX = doll.root.vx;
+
+  doll.hurt(200, head, 1.2, { dirX: 1, dirY: 0 });
+  assert.ok(doll.root.vx > startX, "a left-to-right strike pushes the body right");
+  assert.ok(doll.glasses.vx > 0, "a head hit knocks the spectacles off-centre");
+  assert.ok(doll.glasses.vrot > 0, "the spectacles tilt with the blow");
+
+  const anvil = makeDoll();
+  const torso = anvil.shapes.find((item) => item.part === "torso");
+  const beforeSquash = anvil.squash.vy;
+  anvil.hurt(600, torso, 2, { dirX: 0, dirY: 1, heavy: true });
+  assert.ok(anvil.squash.vy < beforeSquash - 2, "a downward strike compresses the body");
+  assert.ok(anvil.root.vy > 0, "a downward strike drives the body toward the floor");
+});
+
+test("every round is harder: more HP, a guard, a shorter combo window and a faster comeback", () => {
+  const first = roundDifficulty(1);
+  assert.equal(first.hp, 1, "round 1 is the baseline HP pool");
+  assert.equal(first.guard, ROUND_CURVE.guardBase);
+  assert.equal(first.comboWindow, ROUND_CURVE.comboWindowBase);
+  assert.equal(first.koDelay, ROUND_CURVE.koDelayBase);
+  assert.equal(roundDifficulty(0).hp, 1, "invalid rounds fall back to the baseline");
+
+  let previous = first;
+  for (let round = 2; round <= 10; round += 1) {
+    const current = roundDifficulty(round);
+    assert.ok(current.hp > previous.hp, `round ${round} takes more damage to clear`);
+    assert.ok(current.guard > previous.guard, `round ${round} blocks more often`);
+    assert.ok(current.comboWindow < previous.comboWindow, `round ${round} forgives fewer combos`);
+    assert.ok(current.koDelay < previous.koDelay, `round ${round} gets up faster`);
+    previous = current;
+  }
+
+  const late = roundDifficulty(60);
+  assert.equal(late.hp, ROUND_CURVE.hpCap, "HP growth is capped so late rounds stay winnable");
+  assert.equal(late.guard, ROUND_CURVE.guardCap, "guarding is capped too");
+  assert.equal(late.comboWindow, ROUND_CURVE.comboWindowMin);
+  assert.equal(late.koDelay, ROUND_CURVE.koDelayMin);
 });
 
 test("the catalog has 24 drawable items, including the new classroom gear", () => {
