@@ -120,10 +120,29 @@ test("every round is harder: more HP, a guard, a shorter combo window and a fast
   assert.equal(late.koDelay, ROUND_CURVE.koDelayMin);
 });
 
-test("the catalog has 24 drawable items, including the new classroom gear", () => {
-  assert.equal(WEAPONS.length, 24);
-  assert.equal(new Set(WEAPONS.map((weapon) => weapon.id)).size, 24);
-  for (const id of ["paperplane", "eraser", "textbook", "chicken", "bell", "megaphone"]) {
+test("the catalog has 36 drawable items, including the new classroom gear", () => {
+  assert.equal(WEAPONS.length, 36);
+  assert.equal(new Set(WEAPONS.map((weapon) => weapon.id)).size, 36);
+  for (const id of [
+    "paperplane",
+    "eraser",
+    "textbook",
+    "chicken",
+    "bell",
+    "megaphone",
+    "pencil",
+    "chalk",
+    "peashooter",
+    "stapler",
+    "protractor",
+    "keyboard",
+    "apple",
+    "globe",
+    "microscope",
+    "thermos",
+    "beaker",
+    "laser",
+  ]) {
     const weapon = WEAPONS.find((item) => item.id === id);
     assert.ok(weapon, `${id} is in the catalog`);
     assert.ok(RIG_NAMES.includes(weapon.rig), `${id} has a visible canvas rig`);

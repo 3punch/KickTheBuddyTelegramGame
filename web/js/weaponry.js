@@ -807,6 +807,307 @@ const RIGS = {
       ctx.stroke();
     }
   },
+
+  /* giant wooden pencil */
+  pencil(ctx) {
+    arm(ctx, { from: 92, to: 146, w: 22 });
+    rr(ctx, 8, -14, 108, 28, 4);
+    fillStroke(ctx, "#f0c53f");
+    rr(ctx, 96, -15, 22, 30, 4);
+    fillStroke(ctx, STEEL, 2.8);
+    rr(ctx, 116, -14, 20, 28, 8);
+    fillStroke(ctx, "#ff93a6", 2.8);
+    // sharpened wood cone
+    ctx.beginPath();
+    ctx.moveTo(10, -14);
+    ctx.lineTo(-26, 0);
+    ctx.lineTo(10, 14);
+    ctx.closePath();
+    fillStroke(ctx, "#f6dfa4");
+    // graphite point
+    ctx.beginPath();
+    ctx.moveTo(-9, -5.5);
+    ctx.lineTo(-26, 0);
+    ctx.lineTo(-9, 5.5);
+    ctx.closePath();
+    fillStroke(ctx, "#3a3f4d", 2.2);
+    ctx.strokeStyle = "rgba(120,80,15,0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(12, -10);
+    ctx.lineTo(104, -10);
+    ctx.stroke();
+  },
+
+  /* stub of classroom chalk, thrown */
+  chalk(ctx) {
+    ctx.save();
+    ctx.rotate(-0.14);
+    rr(ctx, -40, -15, 84, 30, 10);
+    fillStroke(ctx, "#f3f6ef");
+    // dusty flakes trailing behind
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    for (let i = 0; i < 5; i += 1) {
+      circle(ctx, -46 - i * 5, -16 + i * 8, 2.6 - i * 0.3);
+      ctx.fill();
+    }
+    // worn striking tip
+    ctx.beginPath();
+    ctx.moveTo(-40, -15);
+    ctx.quadraticCurveTo(-56, 0, -40, 15);
+    ctx.closePath();
+    fillStroke(ctx, "#e7ecdf", 2.6);
+    ctx.restore();
+  },
+
+  /* plastic pea shooter */
+  peashooter(ctx) {
+    arm(ctx, { from: 44, to: 116, w: 24 });
+    rr(ctx, -8, -13, 96, 26, 11);
+    fillStroke(ctx, "#6cc36b");
+    rr(ctx, 74, -17, 24, 34, 9);
+    fillStroke(ctx, "#469a4d");
+    // pea at the muzzle
+    circle(ctx, -22, 0, 15);
+    fillStroke(ctx, "#a4de6f");
+    circle(ctx, -26, -4, 5);
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(20,80,30,0.3)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(4, -9);
+    ctx.lineTo(72, -9);
+    ctx.stroke();
+  },
+
+  /* office stapler, dropped like a hammer */
+  stapler(ctx) {
+    rr(ctx, -48, 8, 100, 15, 6);
+    fillStroke(ctx, "#3a3f4d");
+    ctx.save();
+    ctx.rotate(-0.16);
+    rr(ctx, -36, -24, 88, 32, 12);
+    fillStroke(ctx, "#e0453f");
+    rr(ctx, 8, -20, 42, 16, 6);
+    fillStroke(ctx, STEEL, 2.8);
+    circle(ctx, 44, -4, 7);
+    fillStroke(ctx, STEEL_DARK, 2.4);
+    ctx.restore();
+    // staple ready on the striking face
+    ctx.strokeStyle = "#e9eef7";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-52, -6);
+    ctx.lineTo(-52, 4);
+    ctx.stroke();
+  },
+
+  /* transparent geometry protractor */
+  protractor(ctx) {
+    arm(ctx, { from: 56, to: 132, w: 22 });
+    ctx.beginPath();
+    ctx.arc(14, 0, 48, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(150,214,244,0.85)";
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    // inner cut-out
+    ctx.beginPath();
+    ctx.arc(14, 0, 33, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.closePath();
+    ctx.strokeStyle = "rgba(30,60,80,0.35)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // degree ticks
+    ctx.strokeStyle = "rgba(30,60,80,0.55)";
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i <= 9; i += 1) {
+      const a = Math.PI * 0.5 + (i / 9) * Math.PI;
+      const r0 = i % 3 === 0 ? 37 : 41;
+      ctx.beginPath();
+      ctx.moveTo(14 + Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(14 + Math.cos(a) * 47, Math.sin(a) * 47);
+      ctx.stroke();
+    }
+  },
+
+  /* mechanical keyboard */
+  keyboard(ctx) {
+    arm(ctx, { from: 38, to: 112, w: 22 });
+    ctx.save();
+    ctx.rotate(-0.1);
+    rr(ctx, -54, -30, 98, 60, 8);
+    fillStroke(ctx, "#2b2f3d");
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 5; col += 1) {
+        rr(ctx, -47 + col * 17, -24 + row * 15, 14, 12, 3);
+        ctx.fillStyle = row === 1 && col === 2 ? "#ffd35c" : "#e9eef7";
+        ctx.fill();
+      }
+    }
+    rr(ctx, -41, 16, 62, 9, 3);
+    ctx.fillStyle = "#e9eef7";
+    ctx.fill();
+    ctx.strokeStyle = "#1d212b";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(42, -6);
+    ctx.quadraticCurveTo(72, -2, 82, 14);
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  /* the Professor's apple, thrown */
+  apple(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-2, -26);
+    ctx.quadraticCurveTo(-34, -46, -40, -12);
+    ctx.quadraticCurveTo(-46, 20, -14, 30);
+    ctx.quadraticCurveTo(0, 34, 8, 22);
+    ctx.quadraticCurveTo(30, -8, -2, -26);
+    ctx.closePath();
+    fillStroke(ctx, "#e0453f");
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath();
+    ctx.ellipse(-22, -12, 9, 14, -0.4, 0, TAU);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#6b4a2f";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-2, -26);
+    ctx.quadraticCurveTo(4, -40, 2, -48);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(16, -44, 15, 8, -0.5, 0, TAU);
+    fillStroke(ctx, "#4f9d5d", 2.6);
+  },
+
+  /* classroom globe on its stand */
+  globe(ctx) {
+    arm(ctx, { from: 84, to: 144, w: 22 });
+    rr(ctx, 56, 26, 44, 11, 5);
+    fillStroke(ctx, "#8b5a21");
+    ctx.strokeStyle = STEEL_DARK;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, 0, 46, -0.7, 0.9);
+    ctx.stroke();
+    circle(ctx, 0, 0, 39);
+    fillStroke(ctx, "#5aa9e0");
+    ctx.fillStyle = "#5fbf72";
+    ctx.beginPath();
+    ctx.ellipse(-12, -12, 15, 10, 0.4, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(8, 10, 12, 16, -0.3, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-20, 16, 8, 6, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 3.5, 5.4);
+    ctx.stroke();
+  },
+
+  /* lab microscope */
+  microscope(ctx) {
+    arm(ctx, { from: 58, to: 124, w: 22 });
+    rr(ctx, 4, 26, 68, 15, 6);
+    fillStroke(ctx, "#3a3f4d");
+    rr(ctx, 40, -26, 20, 54, 7);
+    fillStroke(ctx, STEEL_DARK);
+    rr(ctx, -8, 10, 54, 9, 4);
+    fillStroke(ctx, "#2b2f3d", 2.6);
+    ctx.save();
+    ctx.rotate(-0.42);
+    rr(ctx, -34, -22, 72, 24, 9);
+    fillStroke(ctx, "#e9eef7");
+    rr(ctx, 26, -27, 22, 34, 8);
+    fillStroke(ctx, "#2b2f3d", 2.8);
+    rr(ctx, -44, -16, 18, 14, 6);
+    fillStroke(ctx, STEEL_DARK, 2.6);
+    ctx.restore();
+  },
+
+  /* steel thermos flask */
+  thermos(ctx) {
+    arm(ctx, { from: 62, to: 126, w: 22 });
+    rr(ctx, -16, -25, 82, 50, 14);
+    fillStroke(ctx, "#2f7d6b");
+    rr(ctx, -30, -21, 22, 42, 7);
+    fillStroke(ctx, STEEL);
+    rr(ctx, 34, -14, 34, 28, 8);
+    fillStroke(ctx, "#245c50", 2.8);
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-10, -18);
+    ctx.lineTo(-10, 18);
+    ctx.stroke();
+  },
+
+  /* bubbling chemistry beaker */
+  beaker(ctx) {
+    arm(ctx, { from: 46, to: 114, w: 22 });
+    ctx.beginPath();
+    ctx.moveTo(-34, -36);
+    ctx.lineTo(-28, 22);
+    ctx.quadraticCurveTo(-26, 36, -8, 36);
+    ctx.lineTo(20, 36);
+    ctx.quadraticCurveTo(38, 36, 40, 22);
+    ctx.lineTo(46, -36);
+    ctx.closePath();
+    fillStroke(ctx, "rgba(190,232,255,0.55)");
+    // green liquid
+    ctx.beginPath();
+    ctx.moveTo(-31, 2);
+    ctx.lineTo(-28, 22);
+    ctx.quadraticCurveTo(-26, 32, -8, 32);
+    ctx.lineTo(20, 32);
+    ctx.quadraticCurveTo(34, 32, 36, 22);
+    ctx.lineTo(40, 2);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(120,224,110,0.85)";
+    ctx.fill();
+    for (let i = 0; i < 4; i += 1) {
+      circle(ctx, -18 + i * 14, 6 - (i % 2) * 16, 4 - i * 0.5);
+      ctx.fillStyle = "rgba(220,255,215,0.8)";
+      ctx.fill();
+    }
+    rr(ctx, -38, -40, 88, 10, 5);
+    fillStroke(ctx, "rgba(210,240,255,0.9)", 2.6);
+  },
+
+  /* laser pointer with a red beam */
+  laser(ctx) {
+    arm(ctx, { from: 52, to: 116, w: 24 });
+    const g = ctx.createLinearGradient(-18, 0, -130, 0);
+    g.addColorStop(0, "rgba(255,70,70,0.85)");
+    g.addColorStop(1, "rgba(255,70,70,0)");
+    ctx.beginPath();
+    ctx.moveTo(-18, -4);
+    ctx.lineTo(-130, -9);
+    ctx.lineTo(-130, 9);
+    ctx.lineTo(-18, 4);
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    rr(ctx, -20, -13, 76, 26, 8);
+    fillStroke(ctx, "#2b2f3d");
+    rr(ctx, 44, -16, 26, 32, 7);
+    fillStroke(ctx, STEEL_DARK, 2.8);
+    circle(ctx, 16, -8, 5);
+    fillStroke(ctx, "#e0453f", 2.2);
+    circle(ctx, -16, 0, 7);
+    fillStroke(ctx, "#ff5b5b", 2.2);
+  },
 };
 
 export const RIG_NAMES = Object.keys(RIGS);
@@ -837,6 +1138,18 @@ export const RIG_BOUNDS = {
   paperplane: [-52, -30, 58, 30],
   bell: [-18, -40, 138, 38],
   megaphone: [-62, -72, 142, 44],
+  pencil: [-30, -18, 150, 18],
+  chalk: [-58, -22, 46, 22],
+  peashooter: [-40, -22, 126, 22],
+  stapler: [-56, -34, 58, 28],
+  protractor: [-38, -52, 136, 52],
+  keyboard: [-60, -38, 116, 34],
+  apple: [-48, -58, 34, 38],
+  globe: [-52, -52, 148, 42],
+  microscope: [-46, -52, 128, 44],
+  thermos: [-34, -30, 130, 30],
+  beaker: [-42, -46, 118, 42],
+  laser: [-132, -24, 120, 24],
 };
 
 export function drawRig(ctx, rig, opts = {}) {
