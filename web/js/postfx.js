@@ -19,6 +19,10 @@ export class PostFX {
     this.time = 0;
     this.frames = 0;
     this.flash = 0;
+    this.quality = 0;
+    this._frameEma = 0.016;
+    this._qualityCooldown = 2;
+    this.grainOpacity = 0.045;
     this.rage = 0;
     this.ko = 0;
     this.aberration = 0;
@@ -29,9 +33,18 @@ export class PostFX {
   resize(width, height) {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
+    this._buildBloom();
+  }
+
+  _bloomScale() {
+    return this.quality === 0 ? 0.24 : this.quality === 1 ? 0.18 : 0.12;
+  }
+
+  _buildBloom() {
+    const scale = this._bloomScale();
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(8, Math.round(this.width * 0.24));
-    canvas.height = Math.max(8, Math.round(this.height * 0.24));
+    canvas.width = Math.max(8, Math.round(this.width * scale));
+    canvas.height = Math.max(8, Math.round(this.height * scale));
     let ctx = null;
     try {
       ctx = canvas.getContext("2d");
@@ -41,6 +54,13 @@ export class PostFX {
     this.bloom = { canvas, ctx };
   }
 
+  _setQuality(q) {
+    this.quality = Math.max(0, Math.min(2, q));
+    this._buildBloom();
+    this.grainOpacity = this.quality === 0 ? 0.045 : this.quality === 1 ? 0.03 : 0;
+    if (this.grainEl && !this.reduceMotion) this.grainEl.style.opacity = String(this.grainOpacity);
+  }
+
   /** Wire the CSS grain layer and give it a noise tile. Safe to call twice. */
   attachDom() {
     if (this._grainBuilt) return;
@@ -48,6 +68,7 @@ export class PostFX {
     if (!el) return;
     this.grainEl = el;
     this._grainBuilt = true;
+    el.style.opacity = String(this.grainOpacity);
     try {
       const tile = document.createElement("canvas");
       tile.width = 110;
@@ -70,7 +91,10 @@ export class PostFX {
 
   setReduceMotion(reduceMotion) {
     this.reduceMotion = Boolean(reduceMotion);
-    if (this.grainEl) this.grainEl.style.display = this.reduceMotion ? "none" : "";
+    if (this.grainEl) {
+      this.grainEl.style.display = this.reduceMotion ? "none" : "";
+      if (!this.reduceMotion) this.grainEl.style.opacity = String(this.grainOpacity);
+    }
   }
 
   update(dt, { flash = 0, rage = 0, ko = 0, shake = 0 } = {}) {
@@ -82,13 +106,28 @@ export class PostFX {
     this.aberration += (target - this.aberration) * Math.min(1, dt * 12);
     if (this.aberration < 0.004) this.aberration = 0;
     this.ko += (this._koTarget - this.ko) * Math.min(1, dt * 4);
+
+    // adaptive quality: if frames stay slow, drop bloom resolution and grain;
+    // if they stay fast, climb back up. cooldown prevents thrashing.
+    this._frameEma = this._frameEma * 0.9 + dt * 0.1;
+    this._qualityCooldown = Math.max(0, this._qualityCooldown - dt);
+    if (this._qualityCooldown <= 0) {
+      if (this._frameEma > 0.04 && this.quality < 2) {
+        this._setQuality(this.quality + 1);
+        this._qualityCooldown = 3;
+      } else if (this._frameEma < 0.026 && this.quality > 0) {
+        this._setQuality(this.quality - 1);
+        this._qualityCooldown = 4;
+      }
+    }
   }
 
   draw(ctx, source) {
     if (!this.enabled || !source || !ctx) return;
     this.frames += 1;
     this._bloom(ctx, source);
-    if (!this.reduceMotion && this.aberration > 0.04) this._impact(ctx);
+    // impact energy is per-hit, not per-frame; skip it on the lowest tier
+    if (!this.reduceMotion && this.aberration > 0.04 && this.quality < 2) this._impact(ctx);
     if (this.rage > 0.01) this._rage(ctx);
     if (this.flash > 0.01) this._flash(ctx);
     if (this.ko > 0.01) this._knockout(ctx);
@@ -99,7 +138,8 @@ export class PostFX {
   _bloom(ctx, source) {
     const buf = this.bloom;
     if (!buf || !buf.ctx) return;
-    if (this.frames % 2 === 0) {
+    const interval = this.quality === 0 ? 2 : this.quality === 1 ? 3 : 4;
+    if (this.frames % interval === 0) {
       try {
         const bctx = buf.ctx;
         bctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -120,7 +160,7 @@ export class PostFX {
     }
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = this.reduceMotion ? 0.18 : 0.34;
+    ctx.globalAlpha = this.reduceMotion ? 0.18 : (this.quality === 0 ? 0.34 : this.quality === 1 ? 0.28 : 0.22);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(buf.canvas, 0, 0, this.width, this.height);
     ctx.restore();
