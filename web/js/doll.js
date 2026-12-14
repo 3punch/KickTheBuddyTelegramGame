@@ -854,20 +854,23 @@ export class Doll {
       this._drawStunStars(ctx);
       return;
     }
-    const shadowAlpha = this.ragdoll ? 0.3 : 0.34;
+    // contact shadow: a soft falloff under a darker core reads as ground contact
+    const shadowAlpha = this.ragdoll ? 0.4 : 0.5;
+    const sx = this.basePosition.x + r.ox * 0.6;
+    const sy = this.groundY + 8;
+    const rx = 56 * s * (1 - Math.min(0.4, Math.abs(r.oy) / (200 * s)));
+    const ry = 14 * s;
     ctx.save();
     ctx.globalAlpha = shadowAlpha;
-    ctx.fillStyle = "#000";
+    ctx.translate(sx, sy);
+    ctx.scale(1, ry / Math.max(1, rx));
+    const soft = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
+    soft.addColorStop(0, "rgba(0,0,0,0.85)");
+    soft.addColorStop(0.55, "rgba(0,0,0,0.35)");
+    soft.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = soft;
     ctx.beginPath();
-    ctx.ellipse(
-      this.basePosition.x + r.ox * 0.6,
-      this.groundY + 8,
-      52 * s * (1 - Math.min(0.4, Math.abs(r.oy) / (200 * s))),
-      13 * s,
-      0,
-      0,
-      TAU
-    );
+    ctx.arc(0, 0, rx, 0, TAU);
     ctx.fill();
     ctx.restore();
 
@@ -881,6 +884,19 @@ export class Doll {
     const outline = Math.max(2, 2.6 * s);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
+
+    // warm backlight: lifts the body off the dark room and grounds it in the set
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const halo = ctx.createRadialGradient(w.torso.wx, w.torso.wy, 6 * s, w.torso.wx, w.torso.wy, 128 * s);
+    halo.addColorStop(0, "rgba(255,206,150,0.08)");
+    halo.addColorStop(0.5, "rgba(255,180,110,0.03)");
+    halo.addColorStop(1, "rgba(255,170,100,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(w.torso.wx, w.torso.wy, 128 * s, 0, TAU);
+    ctx.fill();
+    ctx.restore();
 
     // Legs (behind the body)
     this._drawLeg(ctx, w.legL, w.shinL, outline, true);

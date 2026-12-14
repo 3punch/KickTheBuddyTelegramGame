@@ -4,6 +4,7 @@ import { Doll } from "./doll.js";
 import { Attacker } from "./attacker.js";
 import { Effects } from "./effects.js";
 import { Background } from "./background.js";
+import { PostFX } from "./postfx.js";
 import { audio } from "./audio.js";
 import { haptic } from "./telegram.js";
 import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js";
@@ -47,6 +48,7 @@ export class Game {
     this.effects = new Effects();
     this.attacker = new Attacker();
     this.background = new Background();
+    this.postfx = new PostFX();
 
     this.weaponId = store.state.equipped || "kick";
     this.cooldowns = {};
@@ -108,6 +110,7 @@ export class Game {
 
   mount() {
     this.resize();
+    this.postfx.attachDom();
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 220));
     window.addEventListener("keydown", (event) => this._onKey(event));
@@ -130,6 +133,7 @@ export class Game {
     this.canvas.height = Math.floor(height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.background.resize(width, height, this.dpr);
+    this.postfx.resize(width, height);
     this.doll.resize(width, height);
     this.hudDirty = true;
   }
@@ -162,6 +166,7 @@ export class Game {
   applySettings(settings) {
     this.reduceMotion = Boolean(settings.reduceGlow);
     this.effects.reduceMotion = this.reduceMotion;
+    this.postfx.setReduceMotion(this.reduceMotion);
     this.effects.showNumbers = settings.damageNumbers !== false;
     audio.setEnabled(settings.sound !== false);
     this.hudDirty = true;
@@ -728,6 +733,12 @@ export class Game {
     this.shake *= Math.pow(0.0016, realDt);
     if (this.shake < 0.15) this.shake = 0;
     this.flash = Math.max(0, this.flash - realDt * 1.6);
+    this.postfx.update(realDt, {
+      flash: this.flash,
+      rage: this.rageTime > 0 ? 1 : 0,
+      ko: this.koActive ? 1 : 0,
+      shake: this.shake,
+    });
     this.timeScale += (1 - this.timeScale) * Math.min(1, realDt * 3.2);
 
     this.hudTimer += realDt;
@@ -790,34 +801,8 @@ export class Game {
     this._drawTaunt(ctx);
     ctx.restore();
 
-    if (this.rageTime > 0) {
-      const pulse = 0.1 + Math.sin(performance.now() / 160) * 0.03;
-      ctx.save();
-      ctx.globalCompositeOperation = "overlay";
-      const grad = ctx.createRadialGradient(w / 2, h * 0.6, 20, w / 2, h * 0.6, Math.max(w, h) * 0.8);
-      grad.addColorStop(0, `rgba(255,120,40,${pulse})`);
-      grad.addColorStop(1, `rgba(255,60,0,${pulse * 1.8})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
-
-    if (this.flash > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.5, this.flash);
-      ctx.fillStyle = "#fff4d6";
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
-
-    if (this.koActive) {
-      // desaturate + vignette while he's down
-      ctx.save();
-      ctx.globalAlpha = 0.18;
-      ctx.fillStyle = "#0a0b14";
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
+    // the finishing pass owns bloom, impact energy, flash and the KO look
+    this.postfx.draw(ctx, this.canvas);
   }
 
   _drawTaunt(ctx) {
