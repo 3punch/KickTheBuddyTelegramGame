@@ -445,12 +445,37 @@ function bindActions() {
 
 /* ── rounds, scoring, telemetry ─────────────────────────────────────────── */
 
+let koBannerTimer = null;
+
+function showKoBanner(result) {
+  const banner = document.getElementById("koBanner");
+  if (!banner) return;
+  banner.classList.toggle("calm", Boolean(store.state.settings.reduceGlow));
+  banner.innerHTML = `
+    <div class="ko-burst" aria-hidden="true"></div>
+    <div class="ko-stack">
+      <span class="ko-kicker">${t("roundOver", { n: result.round })}</span>
+      <strong class="ko-word">K.O.</strong>
+      <span class="ko-stats">${fmt(result.damage)} DMG${result.combo > 1 ? ` · ×${result.combo} COMBO` : ""}</span>
+      <span class="ko-coins">+${fmt(result.coins)} <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#b0691a"/><circle cx="12" cy="12" r="9.4" fill="#ffe27a"/><path d="M12 7.4l1.4 3 3.2.4-2.4 2.2.6 3.2L12 14.7l-2.8 1.5.6-3.2-2.4-2.2 3.2-.4z" fill="#fff8dc" stroke="#a35f13" stroke-width="0.6"/></svg></span>
+    </div>`;
+  banner.hidden = false;
+  banner.classList.remove("play");
+  void banner.offsetWidth;
+  banner.classList.add("play");
+  clearTimeout(koBannerTimer);
+  koBannerTimer = setTimeout(() => {
+    banner.hidden = true;
+    banner.classList.remove("play");
+  }, 1850);
+}
+
 function handleRoundEnd(result) {
   const previousBest = store.state.stats.bestRound;
   store.recordRound({ damage: result.damage, combo: result.combo, ko: true });
-  toast(`${t("roundOver", { n: result.round })} · +${fmt(result.coins)} 🪙`, "good");
+  showKoBanner(result);
   if (result.damage > previousBest && result.damage > 0) {
-    setTimeout(() => toast(`🏅 ${t("best")}`, "good"), 900);
+    setTimeout(() => toast(`🏅 ${t("best")}`, "good"), 1100);
   }
   bestSeen = Math.max(bestSeen, result.damage);
   submitScore(result);
