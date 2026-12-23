@@ -25,7 +25,14 @@ function listDir(dir) {
 }
 
 function publicUrl(...parts) {
-  return `/assets/${parts.map((p) => encodeURIComponent(p)).join("/")}`;
+  const url = `/assets/${parts.map((p) => encodeURIComponent(p)).join("/")}`;
+  // Version the URL by file mtime so replaced artwork never sticks in caches.
+  try {
+    const stamp = Math.floor(fs.statSync(path.join(ASSETS_DIR, ...parts)).mtimeMs);
+    return `${url}?v=${stamp}`;
+  } catch {
+    return url;
+  }
 }
 
 function readMeta(dir, id) {
