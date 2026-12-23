@@ -88,12 +88,9 @@ export function serveStatic(req, res, urlPath) {
     return true;
   }
 
-  // Code and markup must always revalidate: a stale cached game.js or
-  // styles.css next to fresh files breaks the app (silent audio, old looks).
-  const revalidate = /\.(html|js|mjs|css|json)$/i.test(ext);
   const headers = {
     "Content-Type": type,
-    "Cache-Control": revalidate ? "no-cache" : "public, max-age=86400",
+    "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=3600",
     "Last-Modified": stat.mtime.toUTCString(),
     ETag: etag,
     "X-Content-Type-Options": "nosniff",

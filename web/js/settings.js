@@ -1,9 +1,9 @@
 /* Settings sheet: audio, language, stats, sharing, reset. */
 
-import { el, toast, setModalBody, sectionTitle, toggle, button, closeModal } from "./ui.js?v=2";
-import { t, fmt, LANGS, langLabel } from "./i18n.js?v=2";
-import { audio } from "./audio.js?v=2";
-import { haptic, shareScore, tgUser } from "./telegram.js?v=2";
+import { el, toast, setModalBody, sectionTitle, toggle, button, closeModal } from "./ui.js";
+import { t, fmt, LANGS, langLabel } from "./i18n.js";
+import { audio } from "./audio.js";
+import { haptic, shareScore, tgUser } from "./telegram.js";
 
 export function buildSettings(ctx) {
   const { store, applySettings, applyLanguage, applyVoice, refresh, demoMode } = ctx;

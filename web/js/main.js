@@ -1,6 +1,6 @@
 /* Kick the Professor — application bootstrap. */
 
-import { store } from "./store.js?v=2";
+import { store } from "./store.js";
 import {
   initTelegram,
   tgUser,
@@ -8,18 +8,18 @@ import {
   haptic,
   platform,
   previewGuestId,
-} from "./telegram.js?v=2";
-import { setLang, applyTranslations, t, fmt } from "./i18n.js?v=2";
-import { fetchConfig, loadImage, findAsset } from "./assets.js?v=2";
-import { Game } from "./game.js?v=2";
-import { audio } from "./audio.js?v=2";
-import { WEAPONS, WEAPON_BY_ID, BUILTIN_VOICES, weaponLabel } from "./content.js?v=2";
-import { weaponIcon } from "./weaponry.js?v=2";
-import { openModal, closeModal, initModal, toast, el, modalOpen } from "./ui.js?v=2";
-import { buildShop } from "./shop.js?v=2";
-import { buildStudio, cancelRecording } from "./studio.js?v=2";
-import { buildSettings } from "./settings.js?v=2";
-import { buildBoard } from "./board.js?v=2";
+} from "./telegram.js";
+import { setLang, applyTranslations, t, fmt } from "./i18n.js";
+import { fetchConfig, loadImage, findAsset } from "./assets.js";
+import { Game } from "./game.js";
+import { audio } from "./audio.js";
+import { WEAPONS, WEAPON_BY_ID, BUILTIN_VOICES, weaponLabel } from "./content.js";
+import { weaponIcon } from "./weaponry.js";
+import { openModal, closeModal, initModal, toast, el, modalOpen } from "./ui.js";
+import { buildShop } from "./shop.js";
+import { buildStudio, cancelRecording } from "./studio.js";
+import { buildSettings } from "./settings.js";
+import { buildBoard } from "./board.js";
 
 const dom = {
   canvas: document.getElementById("game"),
@@ -118,44 +118,9 @@ async function boot() {
   window.addEventListener("pointerdown", unlock, { once: true });
 
   window.addEventListener("pointerdown", () => audio.init());
-  window.addEventListener("touchend", () => audio.init(), { passive: true });
-  window.addEventListener("keydown", () => audio.init());
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) audio.init();
-  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !modalOpen()) return;
   });
-
-  // The Telegram sheet changes height without a window resize event.
-  window.Telegram?.WebApp?.onEvent?.("viewportChanged", () => game?.resize());
-  window.Telegram?.WebApp?.onEvent?.("fullscreenChanged", () => game?.resize());
-
-  // iOS WebView ignores user-scalable=no, so a quick tapping streak triggers
-  // double-tap or pinch zoom. Block those gestures outside real controls.
-  let lastTouchEnd = 0;
-  document.addEventListener("gesturestart", (event) => event.preventDefault());
-  document.addEventListener("gesturechange", (event) => event.preventDefault());
-  document.addEventListener("dblclick", (event) => event.preventDefault());
-  document.addEventListener(
-    "touchend",
-    (event) => {
-      const now = Date.now();
-      const target = event.target;
-      const interactive =
-        target && target.closest && target.closest("button, a, input, textarea, select, [contenteditable]");
-      if (!interactive && now - lastTouchEnd < 340) event.preventDefault();
-      lastTouchEnd = now;
-    },
-    { passive: false }
-  );
-  document.addEventListener(
-    "touchmove",
-    (event) => {
-      if (event.touches && event.touches.length > 1) event.preventDefault();
-    },
-    { passive: false }
-  );
 }
 
 /* ── HUD ────────────────────────────────────────────────────────────────── */
