@@ -1,11 +1,11 @@
 /* Shop: weapons and permanent upgrades. */
 
-import { WEAPONS, UPGRADES, upgradeCost } from "./content.js?v=3";
-import { t, fmt } from "./i18n.js?v=3";
-import { audio } from "./audio.js?v=3";
-import { haptic } from "./telegram.js?v=3";
-import { el, card, button, toast, setModalBody, sectionTitle } from "./ui.js?v=3";
-import { weaponIcon } from "./weaponry.js?v=3";
+import { WEAPONS, UPGRADES, upgradeCost } from "./content.js?v=7";
+import { t, fmt } from "./i18n.js?v=7";
+import { audio } from "./audio.js?v=7";
+import { haptic } from "./telegram.js?v=7";
+import { el, card, button, toast, setModalBody, sectionTitle } from "./ui.js?v=7";
+import { weaponIcon } from "./weaponry.js?v=7";
 
 const UPGRADE_KEY = { power: "power", crit: "crit", coins: "coinBonus", tough: "toughness" };
 

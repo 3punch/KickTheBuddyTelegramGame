@@ -77,6 +77,8 @@ export class Doll {
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
+    this.dragVel = { x: 0, y: 0 };
+    this._dragPrev = null;
     this.faceImage = null;
     this.faceMeta = null;
     this.dollImage = null;
@@ -231,6 +233,8 @@ export class Doll {
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
+    this.dragVel = { x: 0, y: 0 };
+    this._dragPrev = null;
     this.expression = "idle";
     this.expressionTimer = 0;
     this.stun = 0;
@@ -294,6 +298,9 @@ export class Doll {
       expressionTimer: this.expressionTimer,
     };
     this.dragging = true;
+    this.dragVel.x = 0;
+    this.dragVel.y = 0;
+    this._dragPrev = null;
     return true;
   }
 
@@ -319,6 +326,16 @@ export class Doll {
     const margin = 18;
     pivotX = clamp(pivotX, margin, (this.canvasWidth || 430) - margin);
     pivotY = clamp(pivotY, margin, (this.canvasHeight || 780) - margin);
+
+    const now = performance.now();
+    if (this._dragPrev) {
+      const dt = Math.max(0.008, (now - this._dragPrev.t) / 1000);
+      const nvx = clamp((pivotX - this._dragPrev.x) / dt, -1800, 1800);
+      const nvy = clamp((pivotY - this._dragPrev.y) / dt, -1800, 1800);
+      this.dragVel.x += (nvx - this.dragVel.x) * 0.55;
+      this.dragVel.y += (nvy - this.dragVel.y) * 0.55;
+    }
+    this._dragPrev = { x: pivotX, y: pivotY, t: now };
 
     if (transform) {
       this.root.ox = (pivotX - this.basePosition.x) / 1.15;
@@ -350,6 +367,7 @@ export class Doll {
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
+    this._dragPrev = null;
     this._updateWorld();
     return true;
   }
@@ -358,17 +376,25 @@ export class Doll {
   fling(vx = 0, vy = 0) {
     if (!this.dragging) return false;
     const state = this.dragState;
+    const anchor = this.dragAnchor || { x: 0, y: -40 * this.scale };
     this.dragging = false;
     this.dragTarget = null;
     this.dragAnchor = null;
     this.dragState = null;
+    this._dragPrev = null;
+    this.dragVel.x = 0;
+    this.dragVel.y = 0;
     this.ragdoll = true;
     this.knockedOut = Boolean(state?.knockedOut || this.knockedOut);
     this.expression = this.knockedOut ? "ko" : "dizzy";
     this.expressionTimer = this.knockedOut ? 999 : 1.2;
     this.root.vx = clamp(vx, -1800, 1800);
     this.root.vy = clamp(vy, -1800, 1800);
-    this.root.vAngle = clamp(this.root.vx * 0.0026 + (Math.random() - 0.5) * 1.2, -7, 7);
+    // Torque from where the body was grabbed: dragging a foot flips it fast,
+    // grabbing the chest throws it in a steady arc.
+    const cross = anchor.x * vy - anchor.y * vx;
+    const spin = clamp(cross / 70000, -4, 4);
+    this.root.vAngle = clamp(this.root.vx * 0.0022 + spin + (Math.random() - 0.5) * 0.9, -8.5, 8.5);
     if (!this.knockedOut) this.reviveTimer = Math.max(1.3, Math.min(2.3, 1.25 + Math.hypot(vx, vy) / 1400));
     this._updateWorld();
     return true;
@@ -377,7 +403,13 @@ export class Doll {
   /* ── simulation ──────────────────────────────────────────────────────── */
 
   update(dt) {
-    const step = Math.min(dt, 1 / 45);
+    const frame = Math.min(dt, 1 / 15);
+    const steps = Math.max(1, Math.ceil(frame / (1 / 60)));
+    const h = frame / steps;
+    for (let i = 0; i < steps; i += 1) this._step(h);
+  }
+
+  _step(step) {
     this.time += step;
 
     // blink loop
@@ -422,44 +454,55 @@ export class Doll {
       r.vy = 0;
       r.vAngle = 0;
     } else if (this.ragdoll) {
-      r.vy += 2600 * step;
+      r.vy += 2900 * step;
       r.oy += r.vy * step;
       r.ox += r.vx * step;
-      r.vx *= 1 - Math.min(1, 1.4 * step);
+      r.vx *= 1 - Math.min(1, 0.85 * step);
       r.angle += r.vAngle * step;
-      r.vAngle *= 1 - Math.min(1, 1.1 * step);
+      r.vAngle *= 1 - Math.min(1, 0.75 * step);
       const cutout = Boolean(this.dollImage);
       const groundLimit = cutout
         ? 14 * this.scale
         : this.groundY - this.basePosition.y - this.B.torso * this.scale * 0.1;
       if (r.oy > groundLimit) {
+        const impactSpeed = Math.abs(r.vy);
         r.oy = groundLimit;
-        if (Math.abs(r.vy) > 130) {
-          r.vy *= -0.32;
-          this.onImpact("ground", this.basePosition.x + r.ox, this.groundY, Math.abs(r.vy));
+        if (impactSpeed > 110) {
+          r.vy = -impactSpeed * 0.42;
+          this.onImpact("ground", this.basePosition.x + r.ox, this.groundY, impactSpeed);
         } else {
           r.vy = 0;
         }
-        r.vx *= 0.86;
-        r.vAngle *= 0.84;
-        const target = r.angle > 0 ? (cutout ? 1.2 : 1.48) : cutout ? -1.2 : -1.48;
-        r.angle = lerp(r.angle, target, Math.min(1, 6 * step));
+        r.vx *= 1 - Math.min(1, 7 * step);
+        r.vAngle *= 1 - Math.min(1, 5 * step);
+        if (Math.abs(r.vx) < 520) {
+          const rest = cutout ? 0.95 : 1.48;
+          const target = r.angle > 0 ? rest : -rest;
+          r.angle = lerp(r.angle, target, Math.min(1, 5 * step));
+        }
       }
 
       // Bounce off the stage edges rather than clamping the doll near center.
       const width = this.canvasWidth || 430;
       const xFactor = cutout ? 1.15 : 1;
       const imageWidth = cutout ? this.imageRect()?.w || 180 : 110 * this.scale;
-      const margin = Math.min(width * 0.38, Math.max(28, imageWidth * 0.4));
+      const margin = Math.min(
+        width * (cutout ? 0.24 : 0.34),
+        Math.max(24, imageWidth * (cutout ? 0.28 : 0.36))
+      );
       const worldX = this.basePosition.x + r.ox * xFactor;
       if (worldX < margin) {
         r.ox = (margin - this.basePosition.x) / xFactor;
-        if (r.vx < 0) r.vx = -r.vx * 0.48;
-        r.vAngle *= -0.72;
+        if (r.vx < 0) {
+          r.vx = -r.vx * 0.55;
+          r.vAngle *= -0.8;
+        }
       } else if (worldX > width - margin) {
         r.ox = (width - margin - this.basePosition.x) / xFactor;
-        if (r.vx > 0) r.vx = -r.vx * 0.48;
-        r.vAngle *= -0.72;
+        if (r.vx > 0) {
+          r.vx = -r.vx * 0.55;
+          r.vAngle *= -0.8;
+        }
       }
 
       const bodyHeight = cutout ? this.imageRect()?.h || 300 : this.B.headR * 3 * this.scale;
@@ -467,36 +510,51 @@ export class Doll {
       const worldY = cutout ? this.groundY + r.oy : this.basePosition.y + r.oy;
       if (worldY < topLimit) {
         r.oy = topLimit - (cutout ? this.groundY : this.basePosition.y);
-        if (r.vy < 0) r.vy = -r.vy * 0.42;
+        if (r.vy < 0) r.vy = -r.vy * 0.45;
       }
       if (cutout) {
-        // Allow real flips in the air; pivoting remains feet-anchored.
-        const limit = 2.35;
+        // Allow real flips in the air; the body spins around its middle.
+        const limit = 2.1;
         if (r.angle > limit) {
           r.angle = limit;
-          r.vAngle *= -0.25;
+          r.vAngle *= -0.35;
         } else if (r.angle < -limit) {
           r.angle = -limit;
-          r.vAngle *= -0.25;
+          r.vAngle *= -0.35;
+        }
+      } else {
+        const limit = 2.7;
+        if (r.angle > limit) {
+          r.angle = limit;
+          r.vAngle *= -0.35;
+        } else if (r.angle < -limit) {
+          r.angle = -limit;
+          r.vAngle *= -0.35;
         }
       }
     } else {
       // Light hits settle back to the standing spot; thrown dolls use ragdoll gravity.
-      r.vx += (-r.ox * 190 - r.vx * 20) * step;
-      r.vy += (-r.oy * 190 - r.vy * 20) * step;
+      r.vx += (-r.ox * 260 - r.vx * 17) * step;
+      r.vy += (-r.oy * 260 - r.vy * 17) * step;
       r.ox += r.vx * step;
       r.oy += r.vy * step;
-      r.vAngle += (-r.angle * 170 - r.vAngle * 16) * step;
+      r.vAngle += (-r.angle * 240 - r.vAngle * 15) * step;
       r.angle += r.vAngle * step;
-      r.ox = clamp(r.ox, -90 * this.scale, 90 * this.scale);
-      r.oy = clamp(r.oy, -60 * this.scale, 90 * this.scale);
+      r.ox = clamp(r.ox, -125 * this.scale, 125 * this.scale);
+      r.oy = clamp(r.oy, -85 * this.scale, 125 * this.scale);
     }
 
     // limb springs
     for (const key of this.order) {
       const n = this.nodes[key];
       if (this.ragdoll) {
-        n.vel += (Math.sin(this.time * 6 + n.px * 0.2) * 3 - n.vel * 1.6) * step;
+        const fall = key === "head" ? 0.45 : key.startsWith("fore") || key.startsWith("shin") ? 0.8 : 1;
+        const lag = clamp(
+          (r.vx * 0.0052 - r.vAngle * 1.1) * fall + (this.dragging ? this.dragVel.x * 0.003 : 0),
+          -14,
+          14
+        );
+        n.vel += (lag - n.vel * 2.1 + Math.sin(this.time * 6 + n.px * 0.2) * 2.4) * step;
       } else {
         const breathe = Math.sin(this.time * 1.9) * 0.012;
         const extra = key.startsWith("arm") ? breathe * 2 : breathe;
@@ -508,10 +566,10 @@ export class Doll {
       if (this.stun > 0) n.angle += Math.sin(this.time * 22 + n.px) * 0.006;
       if (n.angle < n.min) {
         n.angle = n.min;
-        n.vel *= -0.25;
+        n.vel *= this.ragdoll ? -0.42 : -0.3;
       } else if (n.angle > n.max) {
         n.angle = n.max;
-        n.vel *= -0.25;
+        n.vel *= this.ragdoll ? -0.42 : -0.3;
       }
     }
 
@@ -689,17 +747,37 @@ export class Doll {
     // only the mass actually behind the blow moves the whole body; a slapped
     // forearm mostly spins the arm instead of launching the Professor
     const transfer = phys.mass;
-    r.vx += dx * impulse * (this.ragdoll ? 26 : 40) * transfer;
-    r.vy += dy * impulse * (this.ragdoll ? 22 : 30) * transfer - impulse * 4 * transfer;
-    r.vAngle += dx * impulse * 0.7 * phys.arm * transfer;
+    // a solid hit knocks him off his feet into a short ragdoll tumble;
+    // light taps only shove the standing body
+    const loose = this.ragdoll || heavy || impulse >= 1.05 || (part === "head" && impulse >= 0.8);
+    const push = loose ? 255 : 160;
+    const lift = loose ? 235 : 70;
+    r.vx += dx * impulse * push * transfer;
+    // downward blows drive him into the floor instead of popping him upward
+    const pop = dy > 0.35 ? 0.15 : 1;
+    r.vy += dy * impulse * (loose ? 240 : 130) * transfer - impulse * lift * transfer * pop;
+    const spinArm = part === "head" ? phys.arm * 1.45 : phys.arm;
+    r.vAngle += (dx + dy * 0.25) * impulse * 2.1 * spinArm * transfer;
 
     this.squash.vx += dx * 2.4 * Math.min(1.8, impulse);
     this.squash.vy -= (2.2 + Math.max(0, dy) * 2.6) * Math.min(1.8, impulse);
 
+    if (loose && !this.knockedOut) {
+      if (!this.ragdoll) {
+        this.ragdoll = true;
+        this.dragState = null;
+        this.expression = "dizzy";
+        this.expressionTimer = Math.max(this.expressionTimer, 0.7);
+      }
+      this.stun = Math.max(this.stun, 0.2);
+      const air = Math.min(1.15, 0.55 + impulse * 0.26);
+      this.reviveTimer = Math.max(this.reviveTimer || 0, air);
+    }
+
     // enough accumulated force in a short window makes him take a step back
     this.stagger = Math.min(6, this.stagger + force * (part === "head" ? 1.15 : 0.9));
-    if (!this.ragdoll && !this.dragging && this.stagger > 2.4) {
-      r.ox = clamp(r.ox + dx * 22 * this.scale, -90 * this.scale, 90 * this.scale);
+    if (!loose && !this.dragging && this.stagger > 2.4) {
+      r.ox = clamp(r.ox + dx * 30 * this.scale, -125 * this.scale, 125 * this.scale);
       this.stagger = 0.9;
       this.stun = Math.max(this.stun, 0.22);
       this.nodes.legL.vel += dx * 1.8;
@@ -710,9 +788,10 @@ export class Doll {
     const injury = this._addInjury(amount, point || {}, part, { heavy });
 
     if (this.dollImage) {
-      // a photo body has no physics limbs, so exaggerate the whole-body recoil
-      r.vx *= 1.45;
-      r.vAngle *= 1.5;
+      // a cut-out body has no physics limbs, so the whole image carries the blow
+      r.vx *= 1.05;
+      r.vy *= 1.1;
+      r.vAngle *= 1.2;
       this.squash.vx += (Math.random() < 0.5 ? -1 : 1) * 2.2;
       this.squash.vy -= 1.6;
     }
@@ -792,23 +871,28 @@ export class Doll {
     return injury;
   }
 
-  ko(duration = 2.4) {
+  ko(duration = 2.4, dir = {}) {
     this.ragdoll = true;
     this.knockedOut = true;
     this.dragging = false;
     this.dragState = null;
+    this._dragPrev = null;
     this.expression = "ko";
     this.expressionTimer = 999;
     this.reviveTimer = duration;
     this.stun = 0;
     const r = this.root;
     const cutout = Boolean(this.dollImage);
-    r.vy = cutout ? -260 : -420;
-    r.vx = (Math.random() < 0.5 ? -1 : 1) * (cutout ? 120 : 210);
-    r.vAngle = (Math.random() < 0.5 ? -1 : 1) * (cutout ? 3.2 : 5.5);
+    const dx = Number.isFinite(dir.dirX) ? dir.dirX : 0;
+    const dy = Number.isFinite(dir.dirY) ? dir.dirY : 0;
+    const hasDir = Math.abs(dx) + Math.abs(dy) > 0.05;
+    const sign = hasDir ? Math.sign(dx || 0.001) || 1 : Math.random() < 0.5 ? -1 : 1;
+    r.vy = (cutout ? -330 : -520) + Math.min(0, dy) * 140;
+    r.vx = clamp(sign * (cutout ? 170 : 300) + dx * 60, -520, 520);
+    r.vAngle = clamp(sign * (cutout ? 4.2 : 6.4) + dx * 1.2, -8.5, 8.5);
     for (const key of this.order) {
       const n = this.nodes[key];
-      n.vel += (Math.random() - 0.5) * 13;
+      n.vel += (Math.random() - 0.5) * 15;
     }
   }
 
@@ -1488,7 +1572,8 @@ export class Doll {
     return {
       rect,
       pivotX: rect.footX,
-      pivotY: rect.footY - rect.h * 0.14,
+      // spin around the plush's middle so hits and throws tumble naturally
+      pivotY: rect.footY - rect.h * 0.5,
       angle,
       scaleX: 1 + breath,
       scaleY: 1 + breath * 1.7,

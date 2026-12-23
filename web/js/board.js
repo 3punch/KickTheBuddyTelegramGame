@@ -1,9 +1,9 @@
 /* Global leaderboard. */
 
-import { el, toast, setModalBody, sectionTitle, button } from "./ui.js?v=3";
-import { t, fmt } from "./i18n.js?v=3";
-import { tgUser, haptic, shareScore } from "./telegram.js?v=3";
-import { audio } from "./audio.js?v=3";
+import { el, toast, setModalBody, sectionTitle, button } from "./ui.js?v=7";
+import { t, fmt } from "./i18n.js?v=7";
+import { tgUser, haptic, shareScore } from "./telegram.js?v=7";
+import { audio } from "./audio.js?v=7";
 
 const medals = ["🥇", "🥈", "🥉"];
 

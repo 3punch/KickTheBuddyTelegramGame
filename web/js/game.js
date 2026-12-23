@@ -1,12 +1,12 @@
 /* Game engine: input, combat maths, physics loop and rendering. */
 
-import { Doll } from "./doll.js?v=3";
-import { Attacker } from "./attacker.js?v=3";
-import { Effects } from "./effects.js?v=3";
-import { Background } from "./background.js?v=3";
-import { audio } from "./audio.js?v=3";
-import { haptic } from "./telegram.js?v=3";
-import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js?v=3";
+import { Doll } from "./doll.js?v=7";
+import { Attacker } from "./attacker.js?v=7";
+import { Effects } from "./effects.js?v=7";
+import { Background } from "./background.js?v=7";
+import { audio } from "./audio.js?v=7";
+import { haptic } from "./telegram.js?v=7";
+import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js?v=7";
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -41,6 +41,9 @@ export class Game {
         if (kind === "ground") {
           this.effects.dust(x, y, Math.min(18, 6 + force / 90));
           this.shake = Math.max(this.shake, Math.min(10, force / 60));
+          audio.sfx("thud", { volume: Math.min(0.85, 0.22 + force / 900), pitch: 0.92 + Math.random() * 0.14 });
+        } else if (kind === "stumble") {
+          this.effects.dust(x, y, 4);
         }
       },
     });
@@ -70,6 +73,8 @@ export class Game {
     this.flash = 0;
     this.camKick = { x: 0, y: 0 };
     this.camZoom = 0;
+    // smooth framing camera that follows and widens the view during ragdoll
+    this.camFrame = { x: 0, zoom: 0 };
     this.running = false;
     this.paused = false;
     this.lastTime = 0;
@@ -88,10 +93,16 @@ export class Game {
       samples: [],
     };
     this.dpr = 1;
+    this.maxDpr = 1;
+    this.renderScale = 1;
+    this._frameAvg = 16.7;
+    this._perfTimer = 0;
     this.width = 0;
     this.height = 0;
     this.started = false;
     this.reduceMotion = false;
+    this.queuedAttack = null;
+    this.lastHitDir = { dirX: 1, dirY: 0 };
     this._bindInput();
   }
 
@@ -130,14 +141,16 @@ export class Game {
     return this;
   }
 
-  resize() {
+  resize(force = false) {
     const rect = this.canvas.getBoundingClientRect();
     const width = Math.max(1, rect.width || window.innerWidth);
     const height = Math.max(1, rect.height || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    if (this.width === width && this.height === height && this.dpr === dpr && this.canvas.width) {
+    const maxDpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.max(1, maxDpr * this.renderScale);
+    if (!force && this.maxDpr === maxDpr && this.width === width && this.height === height && this.dpr === dpr && this.canvas.width) {
       return;
     }
+    this.maxDpr = maxDpr;
     this.width = width;
     this.height = height;
     this.dpr = dpr;
@@ -392,15 +405,22 @@ export class Game {
   attack(id, x, y, { dragging = false, preview = false } = {}) {
     const weapon = WEAPON_BY_ID[id];
     if (!weapon) return false;
-    if (!preview && this.cooldownRemaining(id) > 0) return false;
     if (this.koActive) return false;
+    if (!preview && this.cooldownRemaining(id) > 0) {
+      // rapid taps are remembered, so the next swing fires the moment the
+      // current cooldown ends instead of being swallowed
+      const now = performance.now();
+      if (!this.queuedAttack || dragging || now - this.queuedAttack.time > 90) {
+        this.queuedAttack = { id, x, y, dragging, time: now };
+      }
+      return false;
+    }
 
     const target = this._resolveTarget(x, y, { dragging });
     if (!target) return false;
 
     if (!preview) {
-      this.cooldowns[id] =
-        weapon.cooldown * (this.rageTime > 0 ? 0.55 : 1) + (weapon.swing || 0) * 0.15;
+      this.cooldowns[id] = weapon.cooldown * (this.rageTime > 0 ? 0.55 : 0.88);
     }
     this.started = true;
     this.hudDirty = true;
@@ -444,6 +464,7 @@ export class Game {
     const hitY = Number.isFinite(event.hitY) ? event.hitY : event.y;
     const dirX = Number.isFinite(event.dirX) ? event.dirX : hitX < this.doll.basePosition.x ? 1 : -1;
     const dirY = Number.isFinite(event.dirY) ? event.dirY : 0;
+    this.lastHitDir = { dirX, dirY };
     const kind = impactKind(weapon);
     const zone = PART_DAMAGE[part] ?? 1;
 
@@ -542,9 +563,9 @@ export class Game {
       this.effects.zap(hitX + 90, hitY - 40, hitX, hitY);
     }
 
-    this.shake = Math.max(this.shake, clamp(damage / 70, 2, 14) * (this.reduceMotion ? 0.35 : 1));
-    const stop = clamp(damage / 1900, 0.02, 0.08) * (part === "head" ? 1.25 : 1);
-    this.hitStop = Math.max(this.hitStop, weapon.style === "boom" ? 0.12 : stop);
+    this.shake = Math.max(this.shake, clamp(damage / 80, 2, 11) * (this.reduceMotion ? 0.35 : 1));
+    const stop = clamp(damage / 3200, 0.008, 0.03) * (part === "head" ? 1.2 : 1);
+    this.hitStop = Math.max(this.hitStop, weapon.style === "boom" ? 0.06 : stop);
 
     // the same weapon sounds thicker on a torso hit and tighter on a skull
     const pitchByPart = part === "head" ? 1.1 : part.startsWith("leg") || part.startsWith("shin") ? 0.92 : 1;
@@ -573,7 +594,7 @@ export class Game {
     this.koActive = true;
     this.koDelay = this.difficulty.koDelay;
     this.round.kos += 1;
-    this.doll.ko(2.35);
+    this.doll.ko(2.35, this.lastHitDir);
     this.timeScale = 0.35;
     this.hitStop = 0.18;
     this.shake = Math.max(this.shake, 15);
@@ -642,7 +663,19 @@ export class Game {
     }
     const raw = (time - this.lastTime) / 1000;
     this.lastTime = time;
-    const dt = clamp(raw, 0, 1 / 20);
+    const dt = clamp(raw, 0, 1 / 15);
+
+    // Adaptive resolution: keep 3x sharpness on fast phones, step the backing
+    // resolution down only when frames stay slow so hits and throws stay fluid.
+    if (raw > 0 && raw < 0.25) this._frameAvg += (raw * 1000 - this._frameAvg) * 0.06;
+    this._perfTimer += raw;
+    if (this._perfTimer > 1.4) {
+      this._perfTimer = 0;
+      if (!document.hidden && this._frameAvg > 24 && this.renderScale > 0.55) {
+        this.renderScale = Math.max(0.55, this.renderScale - 0.15);
+        this.resize(true);
+      }
+    }
 
     let scale = this.timeScale;
     if (this.hitStop > 0) {
@@ -664,6 +697,17 @@ export class Game {
 
     for (const id of Object.keys(this.cooldowns)) {
       this.cooldowns[id] = Math.max(0, this.cooldowns[id] - realDt * 1000);
+    }
+
+    // replay the buffered tap as soon as the weapon is ready again
+    if (this.queuedAttack) {
+      const queued = this.queuedAttack;
+      if (this.koActive || performance.now() - queued.time > 260) {
+        this.queuedAttack = null;
+      } else if (this.cooldownRemaining(queued.id) <= 0) {
+        this.queuedAttack = null;
+        this.attack(queued.id, queued.x, queued.y, { dragging: queued.dragging });
+      }
     }
 
     if (this.comboTimer > 0) {
@@ -738,6 +782,17 @@ export class Game {
     this.camZoom *= Math.pow(0.03, realDt);
 
     this.doll.update(step);
+    {
+      const d = this.doll;
+      const framed = d.ragdoll && !d.dragging;
+      const tx = framed ? clamp(d.root.ox * 0.45, -52, 52) : 0;
+      const tz = framed
+        ? clamp((Math.abs(d.root.ox) / (this.width || 390)) * 0.35 + Math.abs(d.root.angle) * 0.06, 0, 0.1)
+        : 0;
+      const k = Math.min(1, realDt * 7);
+      this.camFrame.x += (tx - this.camFrame.x) * k;
+      this.camFrame.zoom += (tz - this.camFrame.zoom) * k;
+    }
     this.attacker.update(realDt);
     this.effects.update(dt);
     this.background.update(realDt, this.pointer);
@@ -792,6 +847,13 @@ export class Game {
 
     ctx.save();
     ctx.translate(shakeX, shakeY);
+    // follow a thrown body and pull back a little so nothing flies off-screen
+    if (this.camFrame.zoom > 0.0005 || Math.abs(this.camFrame.x) > 0.1) {
+      const frameZoom = 1 - this.camFrame.zoom;
+      ctx.translate(w / 2, h * 0.52);
+      ctx.scale(frameZoom, frameZoom);
+      ctx.translate(-w / 2 - this.camFrame.x, -h * 0.52);
+    }
     // impact zoom stays tiny so the stage never feels seasick
     if (this.camZoom > 0.0005) {
       const zoom = 1 + this.camZoom;

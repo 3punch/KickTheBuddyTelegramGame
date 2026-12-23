@@ -4,7 +4,7 @@
  * player always *sees* the fist / shoe / bat / pan coming before the hit.
  */
 
-import { drawRig } from "./weaponry.js?v=3";
+import { drawRig } from "./weaponry.js?v=7";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -174,7 +174,8 @@ export class Attacker {
       anchor,
       A: { x: anchor.x - target.x, y: anchor.y - target.y },
       elapsed: 0,
-      duration: Math.max(0.16, (weapon.swing || 520) / 1000),
+      // quick wind-ups so taps land almost at once, like an arcade fighter
+      duration: Math.max(0.12, (weapon.swing || 520) / 1000 * 0.56),
       hits: (weapon.hits || [{ at: 0.7, mult: 1 }]).map((hit) => ({ ...hit, done: false })),
       onHit,
       unit,
