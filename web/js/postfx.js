@@ -28,6 +28,18 @@ export class PostFX {
     this.aberration = 0;
     this._koTarget = 0;
     this._grainBuilt = false;
+    // per-hit lens response: the frame smears and fringes along the blow
+    this.kick = 0;
+    this.kickAngle = 0;
+  }
+
+  /** Register the direction and force of a fresh hit. */
+  pulse(x, y, dirX = 1, dirY = 0, power = 1) {
+    const mag = Math.hypot(dirX, dirY) || 1;
+    this.kickAngle = Math.atan2(dirY / mag, dirX / mag);
+    this.kick = Math.min(1.6, Math.max(this.kick, 0.4 + power * 0.45));
+    void x;
+    void y;
   }
 
   resize(width, height) {
@@ -106,6 +118,8 @@ export class PostFX {
     this.aberration += (target - this.aberration) * Math.min(1, dt * 12);
     if (this.aberration < 0.004) this.aberration = 0;
     this.ko += (this._koTarget - this.ko) * Math.min(1, dt * 4);
+    this.kick += (0 - this.kick) * Math.min(1, dt * 11);
+    if (this.kick < 0.01) this.kick = 0;
 
     // adaptive quality: if frames stay slow, drop bloom resolution and grain;
     // if they stay fast, climb back up. cooldown prevents thrashing.
@@ -127,7 +141,7 @@ export class PostFX {
     this.frames += 1;
     this._bloom(ctx, source);
     // impact energy is per-hit, not per-frame; skip it on the lowest tier
-    if (!this.reduceMotion && this.aberration > 0.04 && this.quality < 2) this._impact(ctx);
+    if (!this.reduceMotion && this.quality < 2 && (this.aberration > 0.04 || this.kick > 0.02)) this._impact(ctx);
     if (this.rage > 0.01) this._rage(ctx);
     if (this.flash > 0.01) this._flash(ctx);
     if (this.ko > 0.01) this._knockout(ctx);
@@ -166,49 +180,67 @@ export class PostFX {
     ctx.restore();
   }
 
-  /* ── impact energy: smear + radiating lines ──────────────────────────── */
+  /* ── impact response: directional smear, lens fringing, vignette pulse ─ */
 
   _impact(ctx) {
     const a = Math.min(1, this.aberration);
+    const k = Math.min(1.6, this.kick);
     const w = this.width;
     const h = this.height;
     const buf = this.bloom && this.bloom.canvas;
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const maxR = Math.hypot(w, h) * 0.5;
-
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
+
     if (buf) {
-      ctx.globalAlpha = 0.1 * a;
-      ctx.drawImage(buf, -w * 0.012, -h * 0.012, w * 1.024, h * 1.024);
-      ctx.globalAlpha = 0.07 * a;
-      ctx.drawImage(buf, -w * 0.035, -h * 0.035, w * 1.07, h * 1.07);
+      // 1. smooth bloom push, as before, but quieter: the lens breathes a
+      //    little instead of exploding into streaks
+      const push = Math.max(a * 0.7, k * 0.6);
+      if (push > 0.01) {
+        ctx.globalAlpha = Math.min(0.3, 0.06 * push);
+        ctx.drawImage(buf, -w * 0.012, -h * 0.012, w * 1.024, h * 1.024);
+        ctx.globalAlpha = Math.min(0.24, 0.045 * push);
+        ctx.drawImage(buf, -w * 0.035, -h * 0.035, w * 1.07, h * 1.07);
+      }
+
+      // 2. directional smear: bright areas drag along the blow like a slow
+      //    shutter drag on a real camera
+      if (k > 0.03) {
+        const ux = Math.cos(this.kickAngle);
+        const uy = Math.sin(this.kickAngle);
+        const steps = 5;
+        for (let i = 1; i <= steps; i += 1) {
+          const f = i / steps;
+          const shift = f * 0.026 * k;
+          ctx.globalAlpha = 0.055 * k * (1 - f * 0.75);
+          ctx.drawImage(buf, ux * shift * w - w * 0.02, uy * shift * h - h * 0.02, w * 1.04, h * 1.04);
+        }
+      }
+
+      // 3. chromatic fringing: highlights split into warm and cool copies
+      //    along the axis of the blow, like a cheap lens under strain
+      if (a > 0.04) {
+        const ux = Math.cos(this.kickAngle + Math.PI / 2);
+        const uy = Math.sin(this.kickAngle + Math.PI / 2);
+        const off = 2 + 7 * a;
+        ctx.globalAlpha = 0.11 * a;
+        ctx.drawImage(buf, ux * off, uy * off, w, h);
+        ctx.globalAlpha = 0.09 * a;
+        ctx.drawImage(buf, -ux * off, -uy * off, w, h);
+      }
     }
 
-    ctx.translate(cx, cy);
-    const lines = 16;
-    ctx.lineCap = "round";
-    for (let i = 0; i < lines; i += 1) {
-      const seed = i * 12.9898;
-      const ang = (i / lines) * TAU + Math.sin(this.time * 2.4 + seed) * 0.09;
-      const inner = maxR * (0.34 + 0.1 * Math.sin(seed));
-      const outer = maxR * (0.86 + 0.14 * Math.cos(seed));
-      const grad = ctx.createLinearGradient(
-        Math.cos(ang) * inner,
-        Math.sin(ang) * inner,
-        Math.cos(ang) * outer,
-        Math.sin(ang) * outer
-      );
-      grad.addColorStop(0, "rgba(255,226,180,0)");
-      grad.addColorStop(0.45, `rgba(255,228,170,${(0.17 * a).toFixed(3)})`);
-      grad.addColorStop(1, "rgba(255,242,210,0)");
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.6 + (i % 3) * 1.4;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(ang) * inner, Math.sin(ang) * inner);
-      ctx.lineTo(Math.cos(ang) * outer, Math.sin(ang) * outer);
-      ctx.stroke();
+    // 4. exposure squeeze: corners darken for a frame as the iris closes
+    const squeeze = Math.min(1, Math.max(a, k));
+    if (squeeze > 0.02) {
+      const grad = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.38, cx, cy, Math.hypot(w, h) * 0.62);
+      grad.addColorStop(0, "rgba(0,0,0,0)");
+      grad.addColorStop(1, `rgba(0,0,0,${(0.14 * squeeze).toFixed(3)})`);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
     }
     ctx.restore();
   }

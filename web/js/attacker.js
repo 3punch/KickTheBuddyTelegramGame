@@ -4,7 +4,7 @@
  * player always *sees* the fist / shoe / bat / pan coming before the hit.
  */
 
-import { drawRig } from "./weaponry.js";
+import { drawRig } from "./weaponry.js?v=2";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;

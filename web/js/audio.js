@@ -5,9 +5,9 @@
  * microphone recordings made in the Studio.
  */
 
-import { BUILTIN_VOICES } from "./content.js";
-import { getLang } from "./i18n.js";
-import { loadClipBlob } from "./voicebox.js";
+import { BUILTIN_VOICES } from "./content.js?v=2";
+import { getLang } from "./i18n.js?v=2";
+import { loadClipBlob } from "./voicebox.js?v=2";
 
 const PHRASES = {
   en: {
@@ -74,6 +74,9 @@ class AudioEngine {
     } catch {
       return null;
     }
+    // iOS WebViews often create the context suspended even inside a tap:
+    // ask for a resume right away so the first hit already has sound.
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     this.master = this.ctx.createGain();
     this.master.gain.value = this.enabled ? 0.9 : 0;
     const comp = this.ctx.createDynamicsCompressor();
@@ -186,7 +189,10 @@ class AudioEngine {
   /* ── game sounds ─────────────────────────────────────────────────────── */
 
   sfx(name, { volume = 1, pitch = 1 } = {}) {
-    if (!this.ctx || !this.enabled) return;
+    if (!this.enabled) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     const v = volume;
     switch (name) {
       case "kick":
@@ -287,6 +293,14 @@ class AudioEngine {
         [1560, 2320, 3120].forEach((f, i) =>
           this._tone({ type: "triangle", freq: f * pitch, dur: 0.34, gain: 0.05 * v, delay: i * 0.01 })
         );
+        break;
+      case "flesh":
+        // layered body impact: soft low thump, wet band-passed slap, bright
+        // skin transient — reads as mass hitting flesh, not a drum hit
+        this._tone({ type: "sine", freq: 112 * pitch, to: 46, dur: 0.15, gain: 0.42 * v });
+        this._noise({ dur: 0.09, gain: 0.3 * v, type: "bandpass", freq: 560 * pitch, to: 180, q: 1.1 });
+        this._noise({ dur: 0.032, gain: 0.2 * v, type: "highpass", freq: 2400, to: 4200, q: 0.7 });
+        this._noise({ dur: 0.2, gain: 0.08 * v, freq: 220, to: 90, delay: 0.015 });
         break;
       case "whoosh":
         this._noise({ dur: 0.22, gain: 0.16 * v, type: "bandpass", freq: 350, to: 2200, q: 1.6 });

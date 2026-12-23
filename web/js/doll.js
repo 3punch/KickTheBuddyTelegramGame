@@ -392,7 +392,7 @@ export class Doll {
       if (this.expressionTimer <= 0 && this.expression !== "ko") this.expression = "idle";
     }
     this.stun = Math.max(0, this.stun - step);
-    this.hitFlash = Math.max(0, this.hitFlash - step * 3.4);
+    this.hitFlash = Math.max(0, this.hitFlash - step * 5.6);
     this.stagger = Math.max(0, this.stagger - step * 1.6);
     this.breathHold = Math.max(0, this.breathHold - step);
     for (const injury of this.injuries) injury.age += step;
@@ -913,11 +913,11 @@ export class Doll {
     if (this.hitFlash > 0.02) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = this.hitFlash * 0.35;
-      ctx.fillStyle = "#ff8a6a";
+      ctx.globalAlpha = this.hitFlash * 0.12;
+      ctx.fillStyle = "#ffd2a8";
       const c = this._localToWorld(w.head, 0, -this.B.headR * 0.95);
       ctx.beginPath();
-      ctx.arc(c.x, c.y, this.B.headR * 1.6 * s, 0, TAU);
+      ctx.arc(c.x, c.y, this.B.headR * 1.15 * s, 0, TAU);
       ctx.fill();
       ctx.restore();
     }
@@ -1600,7 +1600,9 @@ export class Doll {
 
     const flash = this.hitFlash;
     if (flash > 0.02 && "filter" in ctx) {
-      ctx.filter = `brightness(${1 + flash * 0.55}) saturate(${1 + flash * 0.6})`;
+      // a brief, gentle exposure lift — enough to feel contact without
+      // turning the plush neon yellow under the bloom pass
+      ctx.filter = `brightness(${1 + flash * 0.14}) saturate(${1 + flash * 0.1})`;
     }
     ctx.drawImage(img, x, y, w, h);
     if ("filter" in ctx) ctx.filter = "none";

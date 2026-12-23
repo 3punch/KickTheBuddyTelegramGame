@@ -1,13 +1,13 @@
 /* Game engine: input, combat maths, physics loop and rendering. */
 
-import { Doll } from "./doll.js";
-import { Attacker } from "./attacker.js";
-import { Effects } from "./effects.js";
-import { Background } from "./background.js";
-import { PostFX } from "./postfx.js";
-import { audio } from "./audio.js";
-import { haptic } from "./telegram.js";
-import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js";
+import { Doll } from "./doll.js?v=2";
+import { Attacker } from "./attacker.js?v=2";
+import { Effects } from "./effects.js?v=2";
+import { Background } from "./background.js?v=2";
+import { PostFX } from "./postfx.js?v=2";
+import { audio } from "./audio.js?v=2";
+import { haptic } from "./telegram.js?v=2";
+import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js?v=2";
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -72,6 +72,7 @@ export class Game {
     this.flash = 0;
     this.camKick = { x: 0, y: 0 };
     this.camZoom = 0;
+    this.camRoll = 0;
     this.running = false;
     this.paused = false;
     this.lastTime = 0;
@@ -113,10 +114,20 @@ export class Game {
     this.postfx.attachDom();
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 220));
+    window.visualViewport?.addEventListener("resize", () => this.resize());
+    // keep the canvas backing store matched to its real on-screen size when the
+    // Telegram sheet or an iframe changes height without firing window resize
+    if (typeof ResizeObserver !== "undefined") {
+      this._resizeObserver = new ResizeObserver(() => this.resize());
+      this._resizeObserver.observe(this.canvas);
+    }
     window.addEventListener("keydown", (event) => this._onKey(event));
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.pause();
-      else this.resume();
+      else {
+        this.resize();
+        this.resume();
+      }
     });
     this._loop = (time) => this._frame(time);
     return this;
@@ -128,7 +139,7 @@ export class Game {
     const height = Math.max(1, rect.height || window.innerHeight);
     this.width = width;
     this.height = height;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
     this.canvas.width = Math.floor(width * this.dpr);
     this.canvas.height = Math.floor(height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -520,7 +531,9 @@ export class Game {
     const kick = clamp(damage / 340, 0.4, 4.5) * (this.reduceMotion ? 0.3 : 1);
     this.camKick.x += dirX * kick * 4.5;
     this.camKick.y += dirY * kick * 4.5;
+    this.camRoll = clamp(this.camRoll + dirX * kick * 0.011, -0.035, 0.035);
     this.camZoom = Math.max(this.camZoom, part === "head" ? Math.min(0.018, damage / 45000) : 0);
+    this.postfx.pulse(hitX, hitY, dirX, dirY, guarded ? power * 0.5 : power);
     this.effects.damageNumber(hitX, hitY - 22, damage, { crit });
     if (crit) {
       this.effects.word(hitX, hitY - 58, "CRIT!", { color: "#ffd84d", size: 16, life: 0.8 });
@@ -533,7 +546,7 @@ export class Game {
     }
     if (weapon.style === "boom") {
       this.effects.shockwave(hitX, hitY, "#ffcf7a");
-      this.effects.confetti(hitX, hitY, 16);
+      this.postfx.pulse(hitX, hitY, dirX, dirY, power + 0.6);
     }
     if (weapon.id === "saw") {
       this.effects.zap(hitX + 90, hitY - 40, hitX, hitY);
@@ -545,7 +558,15 @@ export class Game {
 
     // the same weapon sounds thicker on a torso hit and tighter on a skull
     const pitchByPart = part === "head" ? 1.1 : part.startsWith("leg") || part.startsWith("shin") ? 0.92 : 1;
-    audio.sfx(weapon.sound, { volume: 0.95, pitch: (0.94 + Math.random() * 0.14) * pitchByPart });
+    const impactPitch = (0.94 + Math.random() * 0.14) * pitchByPart;
+    audio.sfx(weapon.sound, { volume: 0.95, pitch: impactPitch });
+    // layer a wet, meaty body thud under every physical contact
+    if (kind === "blunt" || kind === "projectile" || kind === "blade" || kind === "foam") {
+      audio.sfx("flesh", {
+        volume: (guarded ? 0.25 : 0.5) * (0.75 + Math.min(0.45, power * 0.12)),
+        pitch: impactPitch,
+      });
+    }
     if (weapon.stun) audio.voice("special", { chance: 0.65 });
     else audio.voice("hit", { chance: part === "head" ? 0.55 : 0.32 });
 
@@ -727,6 +748,8 @@ export class Game {
     this.camKick.x *= Math.pow(0.0009, realDt);
     this.camKick.y *= Math.pow(0.0009, realDt);
     this.camZoom *= Math.pow(0.03, realDt);
+    this.camRoll *= Math.pow(0.0012, realDt);
+    if (Math.abs(this.camRoll) < 0.0002) this.camRoll = 0;
 
     this.doll.update(step);
     this.attacker.update(realDt);
@@ -790,9 +813,10 @@ export class Game {
     ctx.save();
     ctx.translate(shakeX, shakeY);
     // impact zoom stays tiny so the stage never feels seasick
-    if (this.camZoom > 0.0005) {
+    if (this.camZoom > 0.0005 || this.camRoll !== 0) {
       const zoom = 1 + this.camZoom;
       ctx.translate(w / 2, h * 0.52);
+      if (this.camRoll !== 0) ctx.rotate(this.camRoll);
       ctx.scale(zoom, zoom);
       ctx.translate(-w / 2, -h * 0.52);
     }
