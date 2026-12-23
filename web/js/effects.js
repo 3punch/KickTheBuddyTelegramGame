@@ -34,9 +34,6 @@ export class Effects {
   /* ── emitters ────────────────────────────────────────────────────────── */
 
   impact(x, y, { power = 1, color = "#ffd166", angle = -Math.PI / 2 } = {}) {
-    // a hot flash and stretched energy lines sell the hit before the debris does
-    this.flash(x, y, { power, tint: "255,206,140" });
-    this.streaks(x, y, { angle, power, color: "rgba(255,236,196,0.85)" });
     const count = this.reduceMotion ? 5 : Math.round(8 + power * 5);
     for (let i = 0; i < count; i += 1) {
       const a = angle + rand(-1.1, 1.1);
@@ -82,36 +79,6 @@ export class Effects {
       }
     }
     if (power > 1.6) this.shockwave(x, y, color);
-  }
-
-  /** Soft additive burst — the bright core every impact needs. */
-  flash(x, y, { power = 1, tint = "255,214,150" } = {}) {
-    this._push({
-      type: "flash",
-      x,
-      y,
-      life: 0.2 + Math.min(0.14, power * 0.05),
-      size: 26 + power * 22,
-      tint,
-    });
-  }
-
-  /** Short radial speed lines, the comic-book "wham" around a blow. */
-  streaks(x, y, { angle = 0, power = 1, color = "rgba(255,240,210,0.85)" } = {}) {
-    const count = this.reduceMotion ? 3 : Math.round(5 + power * 3);
-    for (let i = 0; i < count; i += 1) {
-      const a = angle + rand(-1.35, 1.35);
-      this._push({
-        type: "streak",
-        x,
-        y,
-        rot: a,
-        len: rand(30, 74) * Math.min(1.7, power),
-        size: rand(1.8, 4.2),
-        color,
-        life: rand(0.14, 0.3),
-      });
-    }
   }
 
   dust(x, y, count = 8) {
@@ -372,60 +339,12 @@ export class Effects {
       ctx.globalAlpha = Math.max(0, alpha);
       switch (p.type) {
         case "spark": {
-          const tailX = p.x - p.vx * 0.018;
-          const tailY = p.y - p.vy * 0.018;
-          ctx.lineCap = "round";
-          // wide tinted halo first, white-hot core on top: reads like light, not paint
-          if (!this.reduceMotion) {
-            ctx.globalCompositeOperation = "lighter";
-            ctx.strokeStyle = p.color;
-            ctx.globalAlpha = Math.max(0, alpha * 0.26);
-            ctx.lineWidth = p.size * 2.8;
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(tailX, tailY);
-            ctx.stroke();
-            ctx.globalAlpha = Math.max(0, alpha);
-            ctx.globalCompositeOperation = "source-over";
-          }
           ctx.strokeStyle = p.color;
           ctx.lineWidth = p.size;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(tailX, tailY);
-          ctx.stroke();
-          ctx.strokeStyle = "rgba(255,252,240,0.9)";
-          ctx.lineWidth = Math.max(0.8, p.size * 0.42);
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x - p.vx * 0.009, p.y - p.vy * 0.009);
-          ctx.stroke();
-          break;
-        }
-        case "flash": {
-          const r = Math.max(2, p.size * (0.55 + t * 2.1));
-          const fade = 1 - t;
-          const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-          grad.addColorStop(0, `rgba(255,255,255,${(0.85 * fade).toFixed(3)})`);
-          grad.addColorStop(0.32, `rgba(${p.tint},${(0.5 * fade).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(${p.tint},0)`);
-          ctx.globalCompositeOperation = "lighter";
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, r, 0, TAU);
-          ctx.fill();
-          break;
-        }
-        case "streak": {
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.globalCompositeOperation = "lighter";
           ctx.lineCap = "round";
-          ctx.strokeStyle = p.color;
-          ctx.lineWidth = p.size * (1 - t * 0.6);
           ctx.beginPath();
-          ctx.moveTo(p.len * 0.28, 0);
-          ctx.lineTo(p.len * (0.7 + t * 0.5), 0);
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.018, p.y - p.vy * 0.018);
           ctx.stroke();
           break;
         }
@@ -495,31 +414,23 @@ export class Effects {
           break;
         }
         case "number": {
-          const pop = t < 0.16 ? 0.7 + (t / 0.16) * 0.42 : 1.12 - (t - 0.16) * 0.14;
-          ctx.translate(p.x, p.y);
-          ctx.scale(pop, pop);
-          ctx.rotate((1 - Math.min(1, t * 3)) * (p.crit ? -0.1 : -0.04));
           ctx.font = `900 ${p.size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
           ctx.textAlign = "center";
-          ctx.lineWidth = 5;
-          ctx.strokeStyle = "rgba(8,10,18,0.8)";
-          ctx.strokeText(p.text, 0, 0);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "rgba(10,12,20,0.75)";
+          ctx.strokeText(p.text, p.x, p.y);
           if (p.crit) {
             ctx.shadowColor = p.shadow;
-            ctx.shadowBlur = 18;
+            ctx.shadowBlur = 16;
           }
-          const fill = ctx.createLinearGradient(0, -p.size * 0.8, 0, p.size * 0.5);
-          fill.addColorStop(0, "#ffffff");
-          fill.addColorStop(0.55, p.color);
-          fill.addColorStop(1, p.crit ? "#ff8a2e" : "#ffc36b");
-          ctx.fillStyle = fill;
-          ctx.fillText(p.text, 0, 0);
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, p.x, p.y);
           ctx.shadowBlur = 0;
           if (p.crit) {
             ctx.globalAlpha = alpha * 0.6;
             ctx.fillStyle = "#ff9d2e";
             ctx.font = `900 ${p.size * 1.3}px system-ui, sans-serif`;
-            ctx.fillText("!", ctx.measureText(p.text).width / 2 + 9, 0);
+            ctx.fillText("!", p.x + ctx.measureText(p.text).width / 2 + 8, p.y);
           }
           break;
         }
