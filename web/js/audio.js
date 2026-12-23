@@ -5,9 +5,9 @@
  * microphone recordings made in the Studio.
  */
 
-import { BUILTIN_VOICES } from "./content.js";
-import { getLang } from "./i18n.js";
-import { loadClipBlob } from "./voicebox.js";
+import { BUILTIN_VOICES } from "./content.js?v=3";
+import { getLang } from "./i18n.js?v=3";
+import { loadClipBlob } from "./voicebox.js?v=3";
 
 const PHRASES = {
   en: {
@@ -97,6 +97,8 @@ class AudioEngine {
     for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
     this.noiseBuffer = buffer;
 
+    // iOS WebViews often create the context suspended even inside a tap.
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
@@ -186,7 +188,10 @@ class AudioEngine {
   /* ── game sounds ─────────────────────────────────────────────────────── */
 
   sfx(name, { volume = 1, pitch = 1 } = {}) {
-    if (!this.ctx || !this.enabled) return;
+    if (!this.enabled) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     const v = volume;
     switch (name) {
       case "kick":

@@ -1,6 +1,6 @@
 /* Kick the Professor — application bootstrap. */
 
-import { store } from "./store.js";
+import { store } from "./store.js?v=3";
 import {
   initTelegram,
   tgUser,
@@ -8,18 +8,18 @@ import {
   haptic,
   platform,
   previewGuestId,
-} from "./telegram.js";
-import { setLang, applyTranslations, t, fmt } from "./i18n.js";
-import { fetchConfig, loadImage, findAsset } from "./assets.js";
-import { Game } from "./game.js";
-import { audio } from "./audio.js";
-import { WEAPONS, WEAPON_BY_ID, BUILTIN_VOICES, weaponLabel } from "./content.js";
-import { weaponIcon } from "./weaponry.js";
-import { openModal, closeModal, initModal, toast, el, modalOpen } from "./ui.js";
-import { buildShop } from "./shop.js";
-import { buildStudio, cancelRecording } from "./studio.js";
-import { buildSettings } from "./settings.js";
-import { buildBoard } from "./board.js";
+} from "./telegram.js?v=3";
+import { setLang, applyTranslations, t, fmt } from "./i18n.js?v=3";
+import { fetchConfig, loadImage, findAsset } from "./assets.js?v=3";
+import { Game } from "./game.js?v=3";
+import { audio } from "./audio.js?v=3";
+import { WEAPONS, WEAPON_BY_ID, BUILTIN_VOICES, weaponLabel } from "./content.js?v=3";
+import { weaponIcon } from "./weaponry.js?v=3";
+import { openModal, closeModal, initModal, toast, el, modalOpen } from "./ui.js?v=3";
+import { buildShop } from "./shop.js?v=3";
+import { buildStudio, cancelRecording } from "./studio.js?v=3";
+import { buildSettings } from "./settings.js?v=3";
+import { buildBoard } from "./board.js?v=3";
 
 const dom = {
   canvas: document.getElementById("game"),
@@ -106,18 +106,63 @@ async function boot() {
   });
 
   // first interaction unlocks audio + marks the tutorial as seen
+  let unlocked = false;
   const unlock = () => {
     audio.init();
+    if (unlocked) return;
+    unlocked = true;
     audio.setEnabled(store.state.settings.sound !== false);
     if (store.state.settings.music !== false) audio.setMusicEnabled(true);
     store.state.seen.intro = true;
     store.save();
     dom.stageHint?.classList.add("gone");
-    window.removeEventListener("pointerdown", unlock);
   };
-  window.addEventListener("pointerdown", unlock, { once: true });
+  for (const ev of ["pointerdown", "touchend", "click", "keydown"]) {
+    window.addEventListener(ev, unlock, { passive: true });
+  }
+  // keep audio alive if the OS suspended it (tab switch, Telegram overlay)
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) audio.init();
+  });
 
-  window.addEventListener("pointerdown", () => audio.init());
+  // Telegram resizes the viewport when the sheet expands or the keyboard closes.
+  const resync = () => requestAnimationFrame(() => game?.resize());
+  try {
+    const tg = window.Telegram?.WebApp;
+    tg?.onEvent?.("viewportChanged", resync);
+    tg?.onEvent?.("fullscreenChanged", resync);
+  } catch {
+    /* older clients */
+  }
+  window.addEventListener("resize", resync);
+  window.addEventListener("orientationchange", () => setTimeout(resync, 220));
+  window.visualViewport?.addEventListener("resize", resync);
+
+  // stop browser double-tap zoom and pinch zoom over the game.
+  const isFormTarget = (target) =>
+    Boolean(target?.closest?.("input, textarea, select, button, a, label"));
+  const stop = (event) => event.preventDefault();
+  for (const ev of ["gesturestart", "gesturechange", "gestureend", "dblclick"]) {
+    document.addEventListener(ev, stop, { passive: false });
+  }
+  document.addEventListener(
+    "touchmove",
+    (event) => {
+      if (event.touches && event.touches.length > 1) event.preventDefault();
+    },
+    { passive: false }
+  );
+  let lastTouchEnd = 0;
+  document.addEventListener(
+    "touchend",
+    (event) => {
+      const now = Date.now();
+      if (now - lastTouchEnd < 340 && !isFormTarget(event.target)) event.preventDefault();
+      lastTouchEnd = now;
+    },
+    { passive: false }
+  );
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !modalOpen()) return;
   });

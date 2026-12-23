@@ -1,12 +1,12 @@
 /* Game engine: input, combat maths, physics loop and rendering. */
 
-import { Doll } from "./doll.js";
-import { Attacker } from "./attacker.js";
-import { Effects } from "./effects.js";
-import { Background } from "./background.js";
-import { audio } from "./audio.js";
-import { haptic } from "./telegram.js";
-import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js";
+import { Doll } from "./doll.js?v=3";
+import { Attacker } from "./attacker.js?v=3";
+import { Effects } from "./effects.js?v=3";
+import { Background } from "./background.js?v=3";
+import { audio } from "./audio.js?v=3";
+import { haptic } from "./telegram.js?v=3";
+import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js?v=3";
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -111,9 +111,20 @@ export class Game {
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 220));
     window.addEventListener("keydown", (event) => this._onKey(event));
+    if (window.ResizeObserver) {
+      this._resizeObserver = new ResizeObserver(() => this.resize());
+      this._resizeObserver.observe(this.canvas);
+    }
+    if (window.visualViewport) {
+      this._vvResize = () => this.resize();
+      window.visualViewport.addEventListener("resize", this._vvResize);
+    }
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.pause();
-      else this.resume();
+      else {
+        this.resize();
+        this.resume();
+      }
     });
     this._loop = (time) => this._frame(time);
     return this;
@@ -123,12 +134,18 @@ export class Game {
     const rect = this.canvas.getBoundingClientRect();
     const width = Math.max(1, rect.width || window.innerWidth);
     const height = Math.max(1, rect.height || window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (this.width === width && this.height === height && this.dpr === dpr && this.canvas.width) {
+      return;
+    }
     this.width = width;
     this.height = height;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.dpr = dpr;
     this.canvas.width = Math.floor(width * this.dpr);
     this.canvas.height = Math.floor(height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.imageSmoothingQuality = "high";
     this.background.resize(width, height, this.dpr);
     this.doll.resize(width, height);
     this.hudDirty = true;

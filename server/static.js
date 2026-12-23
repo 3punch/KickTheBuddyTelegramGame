@@ -90,7 +90,7 @@ export function serveStatic(req, res, urlPath) {
 
   const headers = {
     "Content-Type": type,
-    "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=3600",
+    "Cache-Control": /\.(html|js|mjs|css|json)$/i.test(ext) ? "no-cache" : "public, max-age=86400",
     "Last-Modified": stat.mtime.toUTCString(),
     ETag: etag,
     "X-Content-Type-Options": "nosniff",

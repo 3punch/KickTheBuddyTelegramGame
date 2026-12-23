@@ -24,7 +24,7 @@ export class Background {
   resize(width, height, dpr = 1) {
     this.width = width;
     this.height = height;
-    this.dpr = Math.min(dpr, 2.5);
+    this.dpr = Math.min(dpr, 3);
     this.motes = Array.from({ length: 42 }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
