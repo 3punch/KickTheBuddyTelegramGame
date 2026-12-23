@@ -460,15 +460,6 @@ export class Game {
       this.comboTimer = this.difficulty.comboWindow;
       this.bestCombo = Math.max(this.bestCombo, this.combo);
       this.round.maxCombo = Math.max(this.round.maxCombo, this.combo);
-      // every fifth clean hit gets its own callout so a streak feels earned
-      if (this.combo > 0 && this.combo % 5 === 0) {
-        this.effects.word(this.width * 0.5, this.height * 0.4, `COMBO ×${this.combo}`, {
-          color: "#ffe066",
-          size: 22,
-          life: 0.9,
-          vy: -30,
-        });
-      }
     }
     this.rage = clamp(this.rage + (crit ? 5.5 : guarded ? 1 : 3.1), 0, 100);
     if (this.rage >= 100 && this.rageTime <= 0) this._activateRage();
@@ -577,6 +568,12 @@ export class Game {
     this.flash = 0.55;
     this.effects.confetti(this.doll.basePosition.x, this.doll.basePosition.y - 120 * this.doll.scale, 34);
     this.effects.shockwave(this.doll.basePosition.x, this.doll.basePosition.y, "#ffe6a8");
+    this.effects.word(this.doll.basePosition.x, this.height * 0.3, "K.O.!", {
+      color: "#ffd84d",
+      size: 46,
+      life: 1.4,
+      vy: -40,
+    });
     audio.sfx("ko", { volume: 1 });
     audio.voice("ko", { chance: 1 });
     haptic("success");

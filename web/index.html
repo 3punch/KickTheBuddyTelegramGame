@@ -37,31 +37,9 @@
         </div>
         <div class="hud-right">
           <div class="coin-pill" id="coinPill" role="status" aria-live="polite">
-            <span class="coin-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18">
-                <defs>
-                  <radialGradient id="coinG" cx="35%" cy="30%" r="75%">
-                    <stop offset="0" stop-color="#fff6c2" />
-                    <stop offset="0.5" stop-color="#ffcf45" />
-                    <stop offset="1" stop-color="#c9791b" />
-                  </radialGradient>
-                </defs>
-                <circle cx="12" cy="12" r="10.5" fill="#8a4d10" />
-                <circle cx="12" cy="12" r="9.2" fill="url(#coinG)" />
-                <circle cx="12" cy="12" r="6.4" fill="none" stroke="#a35f13" stroke-width="1.1" />
-                <path d="M12 7.6l1.35 2.9 3.15.4-2.35 2.2.6 3.15L12 14.7l-2.75 1.55.6-3.15-2.35-2.2 3.15-.4z" fill="#fff7d6" stroke="#a35f13" stroke-width="0.5" />
-              </svg>
-            </span><span id="coinCount">0</span>
+            <span class="coin-icon">🪙</span><span id="coinCount">0</span>
           </div>
-          <button class="icon-btn" id="btnSettings" aria-label="Settings">
-            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
-              <path
-                fill="currentColor"
-                fill-rule="evenodd"
-                d="M10.3 2.6h3.4l.5 2.4 1.5.6 2.1-1.1 2.4 2.4-1.1 2.1.6 1.5 2.4.5v3.4l-2.4.5-.6 1.5 1.1 2.1-2.4 2.4-2.1-1.1-1.5.6-.5 2.4h-3.4l-.5-2.4-1.5-.6-2.1 1.1-2.4-2.4 1.1-2.1-.6-1.5-2.4-.5v-3.4l2.4-.5.6-1.5-1.1-2.1 2.4-2.4 2.1 1.1 1.5-.6zM12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z"
-              />
-            </svg>
-          </button>
+          <button class="icon-btn" id="btnSettings" aria-label="Settings">⚙️</button>
         </div>
       </header>
 
@@ -111,18 +89,12 @@
         </section>
       </div>
 
-      <div class="ko-banner" id="koBanner" aria-live="polite" hidden></div>
-
       <div class="toast-root" id="toastRoot" aria-live="polite"></div>
 
       <!-- ── Splash / loader ─────────────────────────────────────────────── -->
       <div class="splash" id="splash">
         <div class="splash-inner">
-          <div class="splash-stage" aria-hidden="true">
-            <span class="splash-burst"></span>
-            <img class="splash-hero" src="./assets/dolls/professor-plush.png" alt="" draggable="false" />
-          </div>
-          <div class="splash-ribbon">PHYSICS BEAT-'EM-UP</div>
+          <div class="splash-logo">🥊</div>
           <h1>Kick the <span>Professor</span></h1>
           <p class="tagline" data-i18n="tagline">The class is in session.</p>
           <div class="loader"><i></i></div>
