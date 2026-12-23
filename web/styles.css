@@ -1625,7 +1625,7 @@ html[dir="rtl"] .card {
   z-index: 30;
   display: grid;
   place-items: start center;
-  padding-top: 21%;
+  padding-top: clamp(104px, 21vh, 170px);
   pointer-events: none;
   overflow: hidden;
 }
@@ -1655,11 +1655,11 @@ html[dir="rtl"] .card {
 
 .ko-burst {
   position: absolute;
-  top: 21%;
+  top: clamp(104px, 21vh, 170px);
   left: 50%;
   width: 360px;
   height: 360px;
-  margin: -140px 0 0 -180px;
+  margin: -90px 0 0 -180px;
   border-radius: 50%;
   background:
     radial-gradient(circle, rgba(255, 236, 170, 0.55) 0%, rgba(255, 150, 50, 0.25) 35%, transparent 66%),
@@ -1747,6 +1747,7 @@ html[dir="rtl"] .card {
 }
 
 .ko-word {
+  direction: ltr;
   font-size: 84px;
   line-height: 0.95;
   font-weight: 900;
@@ -1762,6 +1763,9 @@ html[dir="rtl"] .card {
 }
 
 .ko-stats {
+  direction: ltr;
+  unicode-bidi: isolate;
+  margin-top: 5px;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.6px;
@@ -1770,6 +1774,8 @@ html[dir="rtl"] .card {
 }
 
 .ko-coins {
+  direction: ltr;
+  unicode-bidi: isolate;
   display: inline-flex;
   align-items: center;
   gap: 6px;
