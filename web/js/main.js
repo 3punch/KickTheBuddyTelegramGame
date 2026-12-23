@@ -1,6 +1,6 @@
 /* Kick the Professor — application bootstrap. */
 
-import { store } from "./store.js?v=7";
+import { store } from "./store.js?v=9";
 import {
   initTelegram,
   tgUser,
@@ -8,18 +8,18 @@ import {
   haptic,
   platform,
   previewGuestId,
-} from "./telegram.js?v=7";
-import { setLang, applyTranslations, t, fmt } from "./i18n.js?v=7";
-import { fetchConfig, loadImage, findAsset } from "./assets.js?v=7";
-import { Game } from "./game.js?v=7";
-import { audio } from "./audio.js?v=7";
-import { WEAPONS, WEAPON_BY_ID, BUILTIN_VOICES, weaponLabel } from "./content.js?v=7";
-import { weaponIcon } from "./weaponry.js?v=7";
-import { openModal, closeModal, initModal, toast, el, modalOpen } from "./ui.js?v=7";
-import { buildShop } from "./shop.js?v=7";
-import { buildStudio, cancelRecording } from "./studio.js?v=7";
-import { buildSettings } from "./settings.js?v=7";
-import { buildBoard } from "./board.js?v=7";
+} from "./telegram.js?v=9";
+import { setLang, applyTranslations, t, fmt } from "./i18n.js?v=9";
+import { fetchConfig, loadImage, findAsset } from "./assets.js?v=9";
+import { Game } from "./game.js?v=9";
+import { audio } from "./audio.js?v=9";
+import { WEAPONS, WEAPON_BY_ID, BUILTIN_VOICES, weaponLabel } from "./content.js?v=9";
+import { weaponIcon } from "./weaponry.js?v=9";
+import { openModal, closeModal, initModal, toast, el, modalOpen } from "./ui.js?v=9";
+import { buildShop } from "./shop.js?v=9";
+import { buildStudio, cancelRecording } from "./studio.js?v=9";
+import { buildSettings } from "./settings.js?v=9";
+import { buildBoard } from "./board.js?v=9";
 
 const dom = {
   canvas: document.getElementById("game"),

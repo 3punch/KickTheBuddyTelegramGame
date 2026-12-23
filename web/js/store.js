@@ -1,7 +1,7 @@
 /* Persistent player profile: coins, unlocks, cosmetics, settings. */
 
-import { cloudGet, cloudSet } from "./telegram.js?v=7";
-import { UPGRADE_BY_ID } from "./content.js?v=7";
+import { cloudGet, cloudSet } from "./telegram.js?v=9";
+import { UPGRADE_BY_ID } from "./content.js?v=9";
 
 const KEY = "ktp.save.v1";
 const CLOUD_KEY = "ktp-save-v1";

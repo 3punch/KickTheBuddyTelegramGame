@@ -5,9 +5,9 @@
  * microphone recordings made in the Studio.
  */
 
-import { BUILTIN_VOICES } from "./content.js?v=7";
-import { getLang } from "./i18n.js?v=7";
-import { loadClipBlob } from "./voicebox.js?v=7";
+import { BUILTIN_VOICES } from "./content.js?v=9";
+import { getLang } from "./i18n.js?v=9";
+import { loadClipBlob } from "./voicebox.js?v=9";
 
 const PHRASES = {
   en: {

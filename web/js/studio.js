@@ -1,18 +1,18 @@
 /* Studio: swap the Professor's face, the stage, the body and the voice. */
 
-import { el, card, button, toast, setModalBody, sectionTitle, slider } from "./ui.js?v=7";
-import { t, fmt } from "./i18n.js?v=7";
-import { audio } from "./audio.js?v=7";
-import { haptic } from "./telegram.js?v=7";
-import { compressImage, pickFile } from "./assets.js?v=7";
-import { BUILTIN_VOICES } from "./content.js?v=7";
+import { el, card, button, toast, setModalBody, sectionTitle, slider } from "./ui.js?v=9";
+import { t, fmt } from "./i18n.js?v=9";
+import { audio } from "./audio.js?v=9";
+import { haptic } from "./telegram.js?v=9";
+import { compressImage, pickFile } from "./assets.js?v=9";
+import { BUILTIN_VOICES } from "./content.js?v=9";
 import {
   VOICE_EVENTS,
   VoiceRecorder,
   saveClip,
   deleteClip,
   loadClipBlob,
-} from "./voicebox.js?v=7";
+} from "./voicebox.js?v=9";
 
 const recorder = new VoiceRecorder();
 let recordingEvent = null;

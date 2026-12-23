@@ -1,12 +1,12 @@
 /* Game engine: input, combat maths, physics loop and rendering. */
 
-import { Doll } from "./doll.js?v=7";
-import { Attacker } from "./attacker.js?v=7";
-import { Effects } from "./effects.js?v=7";
-import { Background } from "./background.js?v=7";
-import { audio } from "./audio.js?v=7";
-import { haptic } from "./telegram.js?v=7";
-import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js?v=7";
+import { Doll } from "./doll.js?v=9";
+import { Attacker } from "./attacker.js?v=9";
+import { Effects } from "./effects.js?v=9";
+import { Background } from "./background.js?v=9";
+import { audio } from "./audio.js?v=9";
+import { haptic } from "./telegram.js?v=9";
+import { WEAPON_BY_ID, coinReward, impactKind, roundDifficulty, ROUND_CURVE } from "./content.js?v=9";
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -556,8 +556,7 @@ export class Game {
       if (weapon.id === "bell") this.effects.word(hitX, hitY - 38, "DING!", { color: colors.sonic, size: 18, life: 0.7 });
     }
     if (weapon.style === "boom") {
-      this.effects.shockwave(hitX, hitY, "#ffcf7a");
-      this.effects.confetti(hitX, hitY, 16);
+      this.effects.shockwave(hitX, hitY, "#d8c3a2");
     }
     if (weapon.id === "saw") {
       this.effects.zap(hitX + 90, hitY - 40, hitX, hitY);
